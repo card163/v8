@@ -352,8 +352,10 @@ fn layout(ui: &Ui, inlines: &[Inline], size: f32, bold_all: bool) -> egui::text:
     let p = palette(ui);
     let color = ui.visuals().text_color();
     let mut job = LayoutJob::default();
+    // 统一行高并让不同字体垂直居中，行内代码与正文不会错位
+    let line_height = Some(size * 1.5);
     for inline in inlines {
-        let (text, format) = match inline {
+        let (text, mut format) = match inline {
             Inline::Text(text, style) => (
                 text.as_str(),
                 TextFormat {
@@ -393,32 +395,42 @@ fn layout(ui: &Ui, inlines: &[Inline], size: f32, bold_all: bool) -> egui::text:
             ),
             Inline::Break => ("\n", TextFormat::default()),
         };
+        format.line_height = line_height;
+        format.valign = egui::Align::Center;
         job.append(text, 0.0, format);
     }
     job
 }
 
-/// 表格：按内容算出每列宽度，放不下时按比例收窄并在格内换行
-fn table_ui(ui: &mut Ui, head: &[Vec<Inline>], rows: &[Vec<Vec<Inline>>], size: f32, salt: usize) {
+/// 表格：有边框的圆角卡片，表头带底色，行之间有分隔线；每格有内边距。
+/// 先按内容算出各列宽度（放不下时按比例收窄、格内换行），再按各格实际高度定行高。
+fn table_ui(ui: &mut Ui, head: &[Vec<Inline>], rows: &[Vec<Vec<Inline>>], size: f32, _salt: usize) {
+    use egui::text::LayoutJob;
+    const PAD_X: f32 = 12.0;
+    const PAD_Y: f32 = 7.0;
+    const MIN: f32 = 96.0;
+    let p = palette(ui);
     let cols = head.len().max(rows.iter().map(Vec::len).max().unwrap_or(0));
     if cols == 0 {
         return;
     }
-    const GAP: f32 = 16.0;
-    const MIN: f32 = 80.0;
-    let mut cells: Vec<Vec<egui::text::LayoutJob>> = Vec::new();
+    let mut cells: Vec<Vec<LayoutJob>> = Vec::new();
     cells.push(head.iter().map(|c| layout(ui, c, size, true)).collect());
     for row in rows {
         cells.push(row.iter().map(|c| layout(ui, c, size, false)).collect());
     }
-    let mut natural = vec![0.0f32; cols];
+    for row in &mut cells {
+        row.resize_with(cols, LayoutJob::default);
+    }
+    // 各列的自然宽度（单行显示所需）
+    let mut natural = vec![MIN.min(48.0); cols];
     for row in &cells {
         for (i, job) in row.iter().enumerate() {
             let width = ui.painter().layout_job(job.clone()).size().x;
-            natural[i] = natural[i].max(width + 2.0);
+            natural[i] = natural[i].max(width + 2.0 * PAD_X + 2.0);
         }
     }
-    let budget = (ui.available_width() - GAP * (cols - 1) as f32).max(MIN);
+    let budget = ui.available_width().max(MIN * cols as f32 * 0.5);
     let total: f32 = natural.iter().sum();
     let widths: Vec<f32> = if total <= budget {
         natural
@@ -437,25 +449,70 @@ fn table_ui(ui: &mut Ui, head: &[Vec<Inline>], rows: &[Vec<Vec<Inline>>], size: 
             .map(|(n, m)| m + (n - m) * share)
             .collect()
     };
-    egui::Grid::new(("md_table", salt))
-        .striped(true)
-        .spacing(egui::vec2(GAP, 6.0))
-        .show(ui, |ui| {
-            for row in cells {
-                for (i, job) in row.into_iter().enumerate() {
-                    let width = widths[i];
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(width, 0.0),
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| {
-                            ui.set_width(width);
-                            ui.add(egui::Label::new(job).wrap().selectable(true));
-                        },
-                    );
-                }
-                ui.end_row();
-            }
-        });
+    // 各行高度：该行所有格子换行后最高的一个
+    let heights: Vec<f32> = cells
+        .iter()
+        .map(|row| {
+            let tallest = row
+                .iter()
+                .enumerate()
+                .map(|(i, job)| {
+                    let mut job = job.clone();
+                    job.wrap.max_width = widths[i] - 2.0 * PAD_X;
+                    ui.painter().layout_job(job).size().y
+                })
+                .fold(0.0f32, f32::max);
+            tallest + 2.0 * PAD_Y
+        })
+        .collect();
+    let size_all = egui::vec2(widths.iter().sum(), heights.iter().sum());
+    let (rect, _) = ui.allocate_exact_size(size_all, egui::Sense::hover());
+    let radius = egui::CornerRadius::same(theme::R_CONTROL);
+    let painter = ui.painter();
+    painter.rect_filled(rect, radius, p.surface);
+    // 表头底色（只圆上面两个角）
+    let head_rect = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), heights[0]));
+    painter.rect_filled(
+        head_rect,
+        egui::CornerRadius {
+            nw: theme::R_CONTROL,
+            ne: theme::R_CONTROL,
+            sw: 0,
+            se: 0,
+        },
+        p.sunken,
+    );
+    let mut y = rect.top();
+    for (r, h) in heights.iter().enumerate() {
+        if r > 0 {
+            painter.hline(
+                rect.x_range(),
+                y,
+                Stroke::new(1.0, if r == 1 { p.border_strong } else { p.border }),
+            );
+        }
+        y += h;
+    }
+    painter.rect_stroke(
+        rect,
+        radius,
+        Stroke::new(1.0, p.border_strong),
+        egui::StrokeKind::Inside,
+    );
+    // 文字放进各自的格子（仍可选择、复制）
+    let mut y = rect.top();
+    for (r, row) in cells.into_iter().enumerate() {
+        let mut x = rect.left();
+        for (i, job) in row.into_iter().enumerate() {
+            let cell = egui::Rect::from_min_size(
+                egui::pos2(x + PAD_X, y + PAD_Y),
+                egui::vec2(widths[i] - 2.0 * PAD_X, heights[r] - 2.0 * PAD_Y),
+            );
+            ui.put(cell, egui::Label::new(job).wrap().selectable(true));
+            x += widths[i];
+        }
+        y += heights[r];
+    }
 }
 
 /// 一行内的文字、代码与链接；超出宽度自动换行
@@ -601,10 +658,17 @@ mod tests {
         let table = "| 组件 | 说明 |\n|---|---|\n| Nginx (80/443) | 反向代理和静态站点 |\n| api-86.dwj.la | 代理到本机 8787 |\n| admin-86.dwj.la | 的静态文件在 /www/wwwroot/admin-86.dwj.la，同时也代理到后端 |\n";
         let size = laid_out(table);
         // 4 行表格，不应被压成窄窄的一长条
-        assert!(size.y < 160.0, "table too tall: {size:?}");
+        assert!(size.y < 200.0, "table too tall: {size:?}");
         assert!(size.x <= 900.0, "table too wide: {size:?}");
         let narrow = laid_out("| a | b |\n|---|---|\n| 1 | 2 |\n");
-        assert!(narrow.y < 90.0, "{narrow:?}");
+        assert!(narrow.y < 110.0, "{narrow:?}");
+        // 带代码、数字与说明的表格：宽度不超出，每行高度合理（单行约 40 像素）
+        let db = "| 库名 | 大小 | 表数 | 说明 |\n|---|---|---|---|\n| `nf-shop` | 0.89 MB | 23 | 业务库，已在备份范围内 |\n| `mysql` | 2.67 MB | 38 | 系统库，存用户和权限 |\n| `information_schema`、`performance_schema`、`sys` | 约 0 | — | 系统自带的虚拟库，不需要备份 |\n";
+        let size = laid_out(db);
+        assert!(
+            size.x <= 900.0 && size.y > 120.0 && size.y < 220.0,
+            "{size:?}"
+        );
     }
 
     #[test]

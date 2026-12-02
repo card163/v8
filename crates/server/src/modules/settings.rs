@@ -139,10 +139,11 @@ pub fn set(ctx: &Context, settings: &ServerSettings) -> Result<String> {
     } else {
         util::ensure_dir(&backup, 0o700)?;
     }
+    // 现有的设置文件损坏时先报错，而不是悄悄覆盖
+    load(&ctx.paths)?;
     let stored = Stored {
         site_dir: Some(site),
         backup_dir: Some(backup.clone()),
-        ..load(&ctx.paths)?
     };
     util::write_atomic(
         &file(&ctx.paths),

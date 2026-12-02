@@ -125,7 +125,8 @@ fn composer(s: &mut Session, ui: &mut Ui) {
             && s.assistant.suggestion.is_some()
             && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Tab))
         {
-            s.assistant.input = s.assistant.suggestion.take().unwrap_or_default();
+            let tip = s.assistant.suggestion.take().unwrap_or_default();
+            set_input(ui, s, tip);
         }
     }
     let border = if focused { p.accent } else { p.border_strong };
@@ -151,6 +152,8 @@ fn composer(s: &mut Session, ui: &mut Ui) {
                     ui.add(
                         egui::TextEdit::multiline(&mut s.assistant.input)
                             .id(id)
+                            // Tab 不切换焦点（采用建议时由我们处理）
+                            .lock_focus(true)
                             .frame(egui::Frame::NONE)
                             .hint_text(hint)
                             .desired_rows(2)
@@ -211,6 +214,21 @@ fn composer(s: &mut Session, ui: &mut Ui) {
     }
 }
 
+/// 以程序方式改写输入框：保持焦点，光标放到文字末尾
+fn set_input(ui: &Ui, s: &mut Session, text: String) {
+    use egui::text::{CCursor, CCursorRange};
+    let id = egui::Id::NULL.with(EDIT_ID);
+    let end = text.chars().count();
+    s.assistant.input = text;
+    let ctx = ui.ctx();
+    let mut state = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
+    state
+        .cursor
+        .set_char_range(Some(CCursorRange::one(CCursor::new(end))));
+    state.store(ctx, id);
+    ui.memory_mut(|m| m.request_focus(id));
+}
+
 /// ↑ ↓ 翻看发过的消息
 fn history_keys(s: &mut Session, ui: &mut Ui) {
     let a = &mut s.assistant;
@@ -229,12 +247,14 @@ fn history_keys(s: &mut Session, ui: &mut Ui) {
                 None => a.history.len() - 1,
             };
             a.history_pos = Some(pos);
-            a.input = a.history[pos].clone();
+            let text = a.history[pos].clone();
+            set_input(ui, s, text);
         } else if down {
             match a.history_pos {
                 Some(n) if n + 1 < a.history.len() => {
                     a.history_pos = Some(n + 1);
-                    a.input = a.history[n + 1].clone();
+                    let text = a.history[n + 1].clone();
+                    set_input(ui, s, text);
                 }
                 _ => {
                     a.history_pos = None;
@@ -506,8 +526,7 @@ fn slash_menu(s: &mut Session, ui: &mut Ui) {
         });
     ui.add_space(4.0);
     if let Some(name) = chosen {
-        s.assistant.input = format!("/{name} ");
-        ui.memory_mut(|m| m.request_focus(id));
+        set_input(ui, s, format!("/{name} "));
     }
 }
 
@@ -731,5 +750,67 @@ fn auth_card(s: &mut Session, ui: &mut Ui) {
     }
     if dismiss {
         s.assistant.auth = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::text::{CCursor, CCursorRange};
+
+    /// Tab 采用建议：焦点留在输入框，光标在文字末尾
+    #[test]
+    fn tab_fills_the_suggestion_and_keeps_focus() {
+        let ctx = egui::Context::default();
+        let id = egui::Id::NULL.with(EDIT_ID);
+        let mut text = String::new();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, 300.0));
+        let frame = |events: Vec<egui::Event>, fill: Option<&str>, text: &mut String| {
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    if ui.memory(|m| m.has_focus(id)) {
+                        let tab =
+                            ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Tab));
+                        if let (true, Some(tip)) = (tab, fill) {
+                            *text = tip.to_string();
+                            let mut state =
+                                egui::TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
+                            let end = tip.chars().count();
+                            state
+                                .cursor
+                                .set_char_range(Some(CCursorRange::one(CCursor::new(end))));
+                            state.store(ui.ctx(), id);
+                            ui.memory_mut(|m| m.request_focus(id));
+                        }
+                    }
+                    ui.add(egui::TextEdit::multiline(text).id(id).lock_focus(true));
+                });
+            });
+            out.textures_delta.clear();
+        };
+        // 先让输入框获得焦点
+        frame(vec![], None, &mut text);
+        ctx.memory_mut(|m| m.request_focus(id));
+        frame(vec![], None, &mut text);
+        assert!(ctx.memory(|m| m.has_focus(id)));
+        let tab = egui::Event::Key {
+            key: egui::Key::Tab,
+            physical_key: Some(egui::Key::Tab),
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![tab], Some("restart nginx"), &mut text);
+        frame(vec![], None, &mut text);
+        assert_eq!(text, "restart nginx");
+        assert!(ctx.memory(|m| m.has_focus(id)), "focus was lost");
+        let state = egui::TextEdit::load_state(&ctx, id).unwrap();
+        let range = state.cursor.char_range().unwrap();
+        assert_eq!(range.primary.index.0, 13, "cursor not at the end");
     }
 }
