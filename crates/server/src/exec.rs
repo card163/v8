@@ -37,7 +37,10 @@ impl Output {
 pub fn which(program: &str) -> Option<PathBuf> {
     SAFE_PATH
         .split(':')
-        .map(|d| PathBuf::from(d).join(program))
+        .map(PathBuf::from)
+        // 宝塔自带的 nginx、mysql 等不在标准目录里
+        .chain(crate::baota::bin_dirs())
+        .map(|d| d.join(program))
         .find(|p| p.is_file())
 }
 

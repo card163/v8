@@ -596,6 +596,8 @@ pub enum CertSource {
     LetsEncrypt,
     /// Caddy 自动签发（只读）
     Caddy,
+    /// 宝塔面板管理的证书（只读，请在面板中管理）
+    Panel,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

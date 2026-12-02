@@ -80,6 +80,17 @@ cargo build --release -p ops-client
 - 服务器上的命令无法在执行中途终止，超时（5 分钟）后由服务端结束。
 - 不想让服务器接受这类请求时，在 `/etc/opsd/config.toml` 中设置 `allow_exec = false` 并重启 opsd。
 
+### 与宝塔面板共存
+
+服务器上装了宝塔时，opsd 会自动识别（存在 `/www/server/panel`）并适配它的目录结构，无需额外配置：
+
+- **Nginx**：配置目录用 `/www/server/nginx/conf`，站点配置读取 `/www/server/panel/vhost/nginx`，日志用 `/www/wwwlogs`；在 opsd 里新建的站点写入宝塔的 vhost 目录。只有配置文件里的路径不存在时才会被替换，手工写的有效路径不受影响。
+- **服务控制**：宝塔的 Nginx、MySQL、Redis 等没有 systemd 单元，改用 `/etc/init.d/<名称>` 脚本启停和重载，运行状态按进程判断。
+- **命令与证书**：`nginx`、`mysql` 等在 `/www/server` 下的可执行文件会被找到；`/www/server/panel/vhost/cert` 下的证书显示为“宝塔面板”来源（只读，请在面板里管理）。
+- **软件管理**：宝塔安装的软件显示为“外部安装”，不会通过系统包管理器重复安装。
+- 在 opsd 里改站点配置后，宝塔面板里看到的是同一份文件，但面板的站点列表不会记录由 opsd 新建的站点。
+- MySQL：宝塔的 root 有密码，需要在 `/etc/opsd/config.toml` 的 `[paths]` 里用 `mysql_defaults_file` 指向一个 `[client]` 凭据文件，数据库页才能使用。
+
 ### 界面与操作
 
 - 左侧图标导航栏切换功能页，鼠标悬停显示名称和服务状态。图标上的红点表示服务已停止，数字表示 30 天内到期的证书数或最近一次执行失败的任务数；概览页列出需要处理的问题。

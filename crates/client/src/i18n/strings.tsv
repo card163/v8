@@ -1091,3 +1091,4 @@ Tab 采用建议	Tab 採用建議	Tab to use suggestion	Tab で提案を使用	T
 文本文件不能超过 200 KB	文字檔案不能超過 200 KB	Text files must be 200 KB or smaller	テキストファイルは 200 KB 以下にしてください	텍스트 파일은 200KB를 넘을 수 없습니다
 只支持图片和 UTF-8 文本文件	只支援圖片和 UTF-8 文字檔案	Only images and UTF-8 text files are supported	画像と UTF-8 テキストファイルのみ対応しています	이미지와 UTF-8 텍스트 파일만 지원합니다
 无法读取剪贴板里的图片	無法讀取剪貼簿裡的圖片	Cannot read the image from the clipboard	クリップボードの画像を読み込めません	클립보드의 이미지를 읽을 수 없습니다
+宝塔面板	寶塔面板	BT Panel	宝塔パネル	바오타 패널

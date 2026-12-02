@@ -1,3 +1,4 @@
+use crate::baota;
 use crate::exec::{self, DEFAULT_TIMEOUT};
 use anyhow::{bail, Result};
 use ops_proto::{DiskUsage, Service, ServiceAction, ServiceStatus, SystemInfo};
@@ -22,7 +23,20 @@ pub struct Unit {
     pub enabled: bool,
 }
 
-/// 按顺序查找第一个存在的 systemd 服务
+/// 名称前缀：不是 systemd 单元而是宝塔的 init.d 脚本
+const INIT_PREFIX: &str = "init:";
+
+/// 宝塔管理的服务：没有 systemd 单元，用 `/etc/init.d/<名称>` 控制
+async fn init_unit(name: &str) -> Option<Unit> {
+    baota::init_script(name)?;
+    Some(Unit {
+        name: format!("{INIT_PREFIX}{name}"),
+        active: baota::active(name).await,
+        enabled: baota::enabled(name),
+    })
+}
+
+/// 按顺序查找第一个存在的 systemd 服务（宝塔上回退到 init.d 脚本）
 pub async fn find_unit<S: AsRef<str>>(names: &[S]) -> Option<Unit> {
     for candidate in names {
         // 允许传入带或不带后缀的单元名
@@ -37,8 +51,13 @@ pub async fn find_unit<S: AsRef<str>>(names: &[S]) -> Option<Unit> {
             "--property=Id,LoadState,ActiveState,UnitFileState",
             service.as_str(),
         ];
-        let Ok(out) = exec::run("systemctl", &args, QUERY_TIMEOUT).await else {
-            return None;
+        let out = exec::run("systemctl", &args, QUERY_TIMEOUT).await.ok();
+        let Some(out) = out else {
+            // 没有 systemd：宝塔的 init.d 脚本
+            if let Some(unit) = init_unit(candidate).await {
+                return Some(unit);
+            }
+            continue;
         };
         let get = |key: &str| {
             out.stdout
@@ -47,6 +66,11 @@ pub async fn find_unit<S: AsRef<str>>(names: &[S]) -> Option<Unit> {
                 .unwrap_or("")
                 .to_string()
         };
+        if get("LoadState") != "loaded" {
+            if let Some(unit) = init_unit(candidate).await {
+                return Some(unit);
+            }
+        }
         if get("LoadState") == "loaded" {
             // Id 是真实单元名（别名无法 enable/disable）
             return Some(Unit {
@@ -99,6 +123,9 @@ pub async fn control(service: Service, action: ServiceAction) -> Result<String> 
 }
 
 pub async fn control_unit(unit: &str, action: ServiceAction) -> Result<String> {
+    if let Some(name) = unit.strip_prefix(INIT_PREFIX) {
+        return baota::control(name, action).await;
+    }
     let verb = match action {
         ServiceAction::Start => "start",
         ServiceAction::Stop => "stop",

@@ -514,6 +514,17 @@ pub async fn control(s: Software, action: ServiceAction) -> Result<String> {
 const CERTBOT_LOG: &str = "/var/log/letsencrypt/letsencrypt.log";
 
 pub async fn logs(s: Software, lines: u32) -> Result<String> {
+    if s != Software::Certbot {
+        // 宝塔管理的服务没有 systemd 日志
+        if let Some(unit) = system::find_unit(&unit_names(s, None)).await {
+            if unit.name.starts_with("init:") {
+                bail!(
+                    "{} 由宝塔面板管理，日志请在宝塔面板或 /www/wwwlogs 中查看",
+                    s.label()
+                );
+            }
+        }
+    }
     if s == Software::Certbot {
         // 定时器本身的日志没有意义，续期结果记录在 certbot 自己的日志里
         let text = std::fs::read_to_string(CERTBOT_LOG)

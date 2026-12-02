@@ -87,6 +87,20 @@ pub fn list(ctx: &Context) -> Result<Vec<CertInfo>> {
             }
         }
     }
+    // 宝塔面板：<证书目录>/<域名>/{fullchain,privkey}.pem
+    if let Some(panel) = &ctx.paths.panel_cert_dir {
+        for d in subdirs(panel) {
+            let cert = d.join("fullchain.pem");
+            if let Ok(info) = parse(
+                &cert,
+                d.join("privkey.pem"),
+                dir_name(&d),
+                CertSource::Panel,
+            ) {
+                found.push(info);
+            }
+        }
+    }
     // Caddy: certificates/<签发机构>/<域名>/<域名>.crt
     for issuer in subdirs(&ctx.paths.caddy_data_dir.join("certificates")) {
         for d in subdirs(&issuer) {
@@ -219,6 +233,7 @@ pub async fn delete(ctx: &Context, name: &str, source: CertSource) -> Result<Str
         CertSource::Local => ctx.paths.cert_dir.clone(),
         CertSource::LetsEncrypt => ctx.paths.letsencrypt_dir.join("live"),
         CertSource::Caddy => bail!("Caddy 证书由 Caddy 自动管理，不支持删除"),
+        CertSource::Panel => bail!("该证书由宝塔面板管理，请在宝塔面板中删除"),
     };
     let dir = base.join(name);
     if !dir.is_dir() {
@@ -374,6 +389,34 @@ mod tests {
         assert!(c.ends_with("site-a/fullchain.pem") && k.ends_with("site-a/privkey.pem"));
         // 再次保存会替换
         save_site_cert(&ctx, "site-a", &cert, &key).unwrap();
+        fs::remove_dir_all(tmp).unwrap();
+    }
+
+    #[tokio::test]
+    async fn panel_certificates_are_listed_read_only() {
+        let tmp = std::env::temp_dir().join(format!("opsd-panel-{}", util::random_hex(6).unwrap()));
+        let site = tmp.join("panel/example.test");
+        fs::create_dir_all(&site).unwrap();
+        let key = rcgen::KeyPair::generate().unwrap();
+        let params = rcgen::CertificateParams::new(vec!["example.test".to_string()]).unwrap();
+        let cert = params.self_signed(&key).unwrap();
+        fs::write(site.join("fullchain.pem"), cert.pem()).unwrap();
+        fs::write(site.join("privkey.pem"), key.serialize_pem()).unwrap();
+        let ctx = Context::new(Paths {
+            cert_dir: tmp.join("certs"),
+            letsencrypt_dir: tmp.join("le"),
+            caddy_data_dir: tmp.join("caddy"),
+            panel_cert_dir: Some(tmp.join("panel")),
+            ..Paths::default()
+        });
+        let all = list(&ctx).unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].source, CertSource::Panel);
+        assert_eq!(all[0].domains, ["example.test"]);
+        assert!(delete(&ctx, "example.test", CertSource::Panel)
+            .await
+            .is_err());
+        assert!(site.join("fullchain.pem").exists());
         fs::remove_dir_all(tmp).unwrap();
     }
 

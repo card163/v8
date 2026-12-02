@@ -18,6 +18,28 @@ fn root(ctx: &Context, server: WebServer) -> &Path {
     }
 }
 
+/// 所有配置目录：主目录，加上 Nginx 的额外站点目录（宝塔的 vhost）
+fn roots(ctx: &Context, server: WebServer) -> Vec<&Path> {
+    let mut list = vec![root(ctx, server)];
+    if server == WebServer::Nginx {
+        list.extend(ctx.paths.nginx_extra_dirs.iter().map(PathBuf::as_path));
+    }
+    list
+}
+
+/// 路径所在的配置目录，以及校验后的路径
+fn locate<'a>(ctx: &'a Context, server: WebServer, path: &str) -> Result<(&'a Path, PathBuf)> {
+    let list = roots(ctx, server);
+    let wanted = Path::new(path);
+    let root = list
+        .iter()
+        .copied()
+        .rev()
+        .find(|r| wanted.starts_with(r) && wanted != *r)
+        .unwrap_or(list[0]);
+    Ok((root, safe_path(root, path)?))
+}
+
 /// 限定路径必须位于配置目录内（解析符号链接后依然如此）。
 fn safe_path(root: &Path, path: &str) -> Result<PathBuf> {
     let p = PathBuf::from(path);
@@ -105,25 +127,41 @@ fn enabled_state(root: &Path, server: WebServer, p: &Path) -> Option<bool> {
 }
 
 pub fn files(ctx: &Context, server: WebServer) -> Result<Vec<ConfigFile>> {
-    let root = root(ctx, server);
-    if !root.is_dir() {
-        bail!("配置目录 {} 不存在，软件可能未安装", root.display());
+    let primary = root(ctx, server);
+    if !primary.is_dir() {
+        bail!("配置目录 {} 不存在，软件可能未安装", primary.display());
     }
     let mut paths = Vec::new();
-    walk(root, 3, &mut paths);
+    for dir in roots(ctx, server) {
+        // 额外目录已经在主目录之内时不重复列出
+        if dir != primary && (dir.starts_with(primary) || !dir.is_dir()) {
+            continue;
+        }
+        walk(dir, if dir == primary { 3 } else { 1 }, &mut paths);
+    }
     paths.sort();
+    paths.dedup();
     Ok(paths
         .into_iter()
         .map(|p| ConfigFile {
             size: p.metadata().map(|m| m.len()).unwrap_or(0),
-            enabled: enabled_state(root, server, &p),
+            enabled: enabled_state(locate_root(ctx, server, &p), server, &p),
             path: p.to_string_lossy().into_owned(),
         })
         .collect())
 }
 
+/// 文件所在的配置目录（不做安全校验，只用于判断类型）
+fn locate_root<'a>(ctx: &'a Context, server: WebServer, p: &Path) -> &'a Path {
+    roots(ctx, server)
+        .into_iter()
+        .rev()
+        .find(|r| p.starts_with(r))
+        .unwrap_or_else(|| root(ctx, server))
+}
+
 pub fn read(ctx: &Context, server: WebServer, path: &str) -> Result<String> {
-    let p = safe_path(root(ctx, server), path)?;
+    let (_, p) = locate(ctx, server, path)?;
     if p.metadata().context("文件不存在")?.len() > MAX_FILE {
         bail!("文件过大，无法在线编辑");
     }
@@ -253,7 +291,7 @@ pub async fn replace(
         bail!("内容过大");
     }
     let _lock = ctx.web_lock.lock().await;
-    let p = safe_path(root(ctx, server), path)?;
+    let (_, p) = locate(ctx, server, path)?;
     // 写入链接指向的实际文件，保留链接本身
     let target = if p.is_symlink() {
         fs::canonicalize(&p)?
@@ -282,8 +320,7 @@ pub async fn replace(
 
 pub async fn delete(ctx: &Context, server: WebServer, path: &str) -> Result<String> {
     let _lock = ctx.web_lock.lock().await;
-    let root = root(ctx, server);
-    let p = safe_path(root, path)?;
+    let (root, p) = locate(ctx, server, path)?;
     if p == root.join("nginx.conf") || p == root.join("Caddyfile") {
         bail!("不允许删除主配置文件");
     }
@@ -301,8 +338,7 @@ pub async fn delete(ctx: &Context, server: WebServer, path: &str) -> Result<Stri
 pub async fn set_enabled(ctx: &Context, path: &str, enabled: bool) -> Result<String> {
     let server = WebServer::Nginx;
     let _lock = ctx.web_lock.lock().await;
-    let root = root(ctx, server);
-    let p = safe_path(root, path)?;
+    let (root, p) = locate(ctx, server, path)?;
     if !p.is_file() {
         bail!("文件不存在");
     }
@@ -456,6 +492,19 @@ pub async fn create_site(ctx: &Context, server: WebServer, site: &SiteSpec) -> R
                 Some(root.join("sites-enabled").join(name)),
             )
         }
+        // 宝塔只包含自己的 vhost 目录，新站点放在那里才会生效
+        WebServer::Nginx
+            if ctx
+                .paths
+                .nginx_extra_dirs
+                .first()
+                .is_some_and(|d| d.is_dir()) =>
+        {
+            (
+                ctx.paths.nginx_extra_dirs[0].join(format!("{}.conf", site.name)),
+                None,
+            )
+        }
         WebServer::Nginx => (
             root.join("conf.d").join(format!("{}.conf", site.name)),
             None,
@@ -571,6 +620,57 @@ mod tests {
             assert!(safe_path(&root, p.to_str().unwrap()).is_err(), "{bad}");
         }
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn extra_config_directories_are_listed_and_confined() {
+        let main = tmp();
+        let vhost = tmp();
+        fs::write(main.join("nginx.conf"), "events {}\n").unwrap();
+        fs::write(
+            vhost.join("a.test.conf"),
+            "server { server_name a.test; }\n",
+        )
+        .unwrap();
+        let ctx = Context::new(crate::config::Paths {
+            nginx_dir: main.clone(),
+            nginx_extra_dirs: vec![vhost.clone()],
+            ..crate::config::Paths::default()
+        });
+        let listed: Vec<String> = files(&ctx, WebServer::Nginx)
+            .unwrap()
+            .into_iter()
+            .map(|f| f.path)
+            .collect();
+        assert!(listed.contains(&main.join("nginx.conf").display().to_string()));
+        let site = vhost.join("a.test.conf").display().to_string();
+        assert!(listed.contains(&site));
+        // 额外目录里的文件可以读，并且它所在的目录就是它的“根”
+        assert!(read(&ctx, WebServer::Nginx, &site)
+            .unwrap()
+            .contains("a.test"));
+        let (root, _) = locate(&ctx, WebServer::Nginx, &site).unwrap();
+        assert_eq!(root, vhost.as_path());
+        // 两个目录之外的路径仍然拒绝
+        assert!(locate(&ctx, WebServer::Nginx, "/etc/passwd").is_err());
+        assert!(read(&ctx, WebServer::Nginx, "/etc/hosts").is_err());
+        // 站点目录在主配置目录之内时不重复列出
+        let inner = main.join("vhost");
+        fs::create_dir_all(&inner).unwrap();
+        fs::write(inner.join("b.conf"), "server {}\n").unwrap();
+        let ctx = Context::new(crate::config::Paths {
+            nginx_dir: main.clone(),
+            nginx_extra_dirs: vec![inner.clone()],
+            ..crate::config::Paths::default()
+        });
+        let all = files(&ctx, WebServer::Nginx).unwrap();
+        let inner_hits = all
+            .iter()
+            .filter(|f| f.path.ends_with("vhost/b.conf"))
+            .count();
+        assert_eq!(inner_hits, 1);
+        fs::remove_dir_all(main).unwrap();
+        fs::remove_dir_all(vhost).unwrap();
     }
 
     #[test]
