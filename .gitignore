@@ -1,3 +1,10 @@
 /target
 /dist
 .DS_Store
+
+# 签名证书与私钥：只放本机，绝不提交
+*.p12
+*.pfx
+*.cer
+*.certSigningRequest
+*.mobileprovision
