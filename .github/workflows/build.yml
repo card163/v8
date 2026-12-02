@@ -1,0 +1,66 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable && rustup default stable
+      - run: cargo fmt --check
+      - run: python3 scripts/i18n.py missing
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  server:
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/build-server.sh ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opsd-linux-${{ matrix.arch }}
+          path: dist/*.tar.gz*
+
+  client:
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - name: windows-x86_64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            file: ops-client.exe
+          - name: macos-aarch64
+            runner: macos-latest
+            target: aarch64-apple-darwin
+            file: ops-client
+          - name: macos-x86_64
+            runner: macos-latest
+            target: x86_64-apple-darwin
+            file: ops-client
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable && rustup default stable
+      - run: rustup target add ${{ matrix.target }}
+      - run: cargo build --release --locked -p ops-client --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ops-client-${{ matrix.name }}
+          path: target/${{ matrix.target }}/release/${{ matrix.file }}
