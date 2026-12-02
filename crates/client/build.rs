@@ -29,7 +29,7 @@ BEGIN
     BLOCK "080404B0"
     BEGIN
       VALUE "ProductName", "V8"
-      VALUE "FileDescription", "V8 运维客户端"
+      VALUE "FileDescription", "V8"
       VALUE "FileVersion", "{version}"
       VALUE "ProductVersion", "{version}"
       VALUE "OriginalFilename", "ops-client.exe"
