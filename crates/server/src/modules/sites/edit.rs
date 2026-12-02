@@ -107,6 +107,7 @@ pub fn apply(content: &str, change: &SiteChange) -> Result<String> {
             set_all(&mut text, "index", (!files.is_empty()).then_some(&joined))?;
         }
         SiteChange::Ssl(setting) => ssl(&mut text, setting.as_ref())?,
+        SiteChange::SslCustom { .. } => bail!("自备证书需先保存后再启用"),
         SiteChange::Php(address) => php(&mut text, address.as_deref())?,
         SiteChange::Proxy(target) => proxy(&mut text, target.as_deref())?,
         SiteChange::Rewrite(rule) => rewrite(&mut text, rule)?,

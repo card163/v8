@@ -27,6 +27,8 @@ pub enum Icon {
     Keyboard,
     Info,
     Globe,
+    /// AI 助手
+    Sparkle,
 }
 
 const WIDTH: f32 = 1.7;
@@ -406,6 +408,19 @@ pub fn paint(
             let mut meridian = arc(12.0, 12.0, 4.0, 9.0, 0.0, TAU);
             meridian.push(meridian[0]);
             c.line(&meridian);
+        }
+        Icon::Sparkle => {
+            c.line(&[
+                (12.0, 3.0),
+                (14.3, 9.7),
+                (21.0, 12.0),
+                (14.3, 14.3),
+                (12.0, 21.0),
+                (9.7, 14.3),
+                (3.0, 12.0),
+                (9.7, 9.7),
+                (12.0, 3.0),
+            ]);
         }
         Icon::Plus => {
             c.line(&[(12.0, 4.0), (12.0, 20.0)]);

@@ -1,5 +1,6 @@
 //! 设置小窗口：左侧分类，右侧按“名称与说明 + 控件”逐行排列。
 
+mod agents;
 mod directories;
 mod network;
 
@@ -29,15 +30,17 @@ pub enum Tab {
     General,
     Directories,
     Network,
+    Agents,
     Shortcuts,
     About,
 }
 
-const TABS: [(Tab, &str, Icon); 6] = [
+const TABS: [(Tab, &str, Icon); 7] = [
     (Tab::Account, "账号与安全", Icon::Person),
     (Tab::General, "通用", Icon::Gear),
     (Tab::Directories, "目录", Icon::Folder),
     (Tab::Network, "网络代理", Icon::Globe),
+    (Tab::Agents, "AI 助手", Icon::Sparkle),
     (Tab::Shortcuts, "快捷键", Icon::Keyboard),
     (Tab::About, "关于", Icon::Info),
 ];
@@ -57,6 +60,7 @@ pub struct State {
     /// 结果来自本机代理的保存（否则来自其他页面）
     pub result_local: bool,
     pub directories: Directories,
+    pub agents: agents::Form,
     /// 本机代理的编辑内容，首次打开页面时取自当前设置
     local_proxy: Option<ProxySettings>,
 }
@@ -266,6 +270,7 @@ fn content(
                         Tab::General => general(s, ui, theme, out),
                         Tab::Directories => directories::show(s, ui),
                         Tab::Network => network::show(s, ui, proxy, out),
+                        Tab::Agents => agents::show(s, ui),
                         Tab::Shortcuts => shortcuts(ui),
                         Tab::About => about(s, ui),
                     }
@@ -448,6 +453,26 @@ fn general(s: &mut Session, ui: &mut Ui, theme: ThemePreference, out: &mut Outco
             }
         },
     );
+    row(
+        ui,
+        tr("头像"),
+        tr("选择图片后自动居中裁成正方形，仅保存在本机。"),
+        |ui| {
+            if s.avatar.is_some() && widgets::button(ui, tr("移除")) {
+                s.clear_avatar();
+            }
+            if widgets::button(ui, tr("选择图片…")) {
+                let picked = rfd::FileDialog::new()
+                    .add_filter(tr("图片"), &["png", "jpg", "jpeg", "webp", "gif", "bmp"])
+                    .pick_file();
+                if let Some(path) = picked {
+                    s.set_avatar(&path);
+                }
+            }
+            let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(40.0), egui::Sense::hover());
+            super::rail::paint_avatar(s, ui, rect);
+        },
+    );
     row(ui, tr("外观"), "", |ui| {
         let current = THEMES
             .iter()
@@ -501,7 +526,7 @@ fn shortcuts(ui: &mut Ui) {
 }
 
 fn about(s: &Session, ui: &mut Ui) {
-    heading(ui, tr("关于 OpsPanel"));
+    heading(ui, tr("关于 V8"));
     let protocol = ops_proto::PROTOCOL_VERSION.to_string();
     row(ui, tr("客户端版本"), "", |ui| {
         value(ui, env!("CARGO_PKG_VERSION"))

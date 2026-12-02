@@ -2,14 +2,14 @@
 
 use super::widgets::{self, Segment, Tone};
 use super::{dock, picker, web, Modal};
-use crate::app::{Confirm, Intent, Session, Slot, Tag};
+use crate::app::{Confirm, Intent, Page, Session, Slot, Tag};
 use eframe::egui::{self, Align, Layout, Ui};
 use egui_extras::Column;
 use ops_client::i18n::tr;
 use ops_client::tf;
 use ops_proto::{
     AccessMode, AccessRule, Hotlink, RateLimit, Redirect, Request, SiteChange, SiteDetail,
-    SiteSummary, SslSetting, WebServer,
+    SiteSummary, SslSetting, WebServer, FEATURE_FILES,
 };
 
 const LOG_LINES: u32 = 300;
@@ -63,6 +63,10 @@ pub struct Draft {
     /// (证书路径, 私钥路径)
     cert: Option<(String, String)>,
     force_https: bool,
+    /// 粘贴自备证书（不使用上面选择的证书）
+    custom: bool,
+    custom_key: String,
+    custom_cert: String,
     /// 空字符串表示不启用
     php: String,
     proxy: String,
@@ -101,6 +105,9 @@ impl Draft {
                 .map(|c| (c.cert_path.clone(), c.key_path.clone())),
             // 新开启 HTTPS 时默认强制跳转
             force_https: d.force_https || s.ssl.is_none(),
+            custom: false,
+            custom_key: String::new(),
+            custom_cert: String::new(),
             php: s.php.clone().unwrap_or_default(),
             proxy: s.proxy.clone().unwrap_or_default(),
             rewrite: d.try_files.clone().unwrap_or_default(),
@@ -127,7 +134,11 @@ impl Draft {
         match tab {
             Tab::Domains => self.domains = f.domains,
             Tab::Directory => (self.root, self.index) = (f.root, f.index),
-            Tab::Ssl => (self.cert, self.force_https) = (f.cert, f.force_https),
+            Tab::Ssl => {
+                (self.cert, self.force_https) = (f.cert, f.force_https);
+                (self.custom, self.custom_key, self.custom_cert) =
+                    (f.custom, f.custom_key, f.custom_cert);
+            }
             Tab::Php => self.php = f.php,
             Tab::Proxy => self.proxy = f.proxy,
             Tab::Rewrite => self.rewrite = f.rewrite,
@@ -171,6 +182,16 @@ impl Draft {
                 SiteChange::Directory {
                     root: self.root.trim().to_string(),
                     index: self.index.trim().to_string(),
+                }
+            }
+            Tab::Ssl if self.custom => {
+                if self.custom_key.trim().is_empty() || self.custom_cert.trim().is_empty() {
+                    return Err(tr("请粘贴密钥和证书内容"));
+                }
+                SiteChange::SslCustom {
+                    cert_pem: self.custom_cert.trim().to_string() + "\n",
+                    key_pem: self.custom_key.trim().to_string() + "\n",
+                    force_https: self.force_https,
                 }
             }
             Tab::Ssl => {
@@ -416,10 +437,21 @@ fn list(s: &mut Session, ui: &mut Ui) {
         match columns[col].0 {
             Field::Name => name_cell(s, ui, site),
             Field::State => state_cell(s, ui, site),
-            Field::Target => {
-                let target = site.proxy.as_ref().or(site.root.as_ref());
-                widgets::cell(ui, target.map_or("—", String::as_str));
-            }
+            Field::Target => match (&site.proxy, &site.root) {
+                (None, Some(root)) if s.client.supports(FEATURE_FILES) => {
+                    let link = ui.add(egui::Link::new(root));
+                    if link
+                        .on_hover_text(tf!("在文件管理中打开 {}", root))
+                        .clicked()
+                    {
+                        open_in_files(s, root);
+                    }
+                }
+                (proxy, root) => widgets::cell(
+                    ui,
+                    proxy.as_ref().or(root.as_ref()).map_or("—", String::as_str),
+                ),
+            },
             Field::Php => {
                 let kind = if site.php.is_some() {
                     "PHP"
@@ -439,6 +471,12 @@ fn list(s: &mut Session, ui: &mut Ui) {
             Field::Actions => actions(s, ui, site),
         }
     });
+}
+
+/// 在文件管理中打开目录
+fn open_in_files(s: &mut Session, path: &str) {
+    s.page = Page::Files;
+    super::files::go(s, path.to_string());
 }
 
 fn display_name(site: &SiteSummary) -> String {
@@ -719,6 +757,17 @@ fn form(s: &mut Session, ui: &mut Ui, editor: &mut SiteEditor) {
                 &mut d.index,
                 "index.php index.html",
             );
+            let saved_root = detail
+                .summary
+                .root
+                .clone()
+                .filter(|_| s.client.supports(FEATURE_FILES));
+            if let Some(root) = saved_root {
+                ui.add_space(4.0);
+                if widgets::button(ui, tr("在文件管理中打开")) {
+                    open_in_files(s, &root);
+                }
+            }
         }
         Tab::Ssl => ssl_form(ui, d, detail, &certs),
         Tab::Php => {
@@ -826,6 +875,15 @@ fn ssl_form(ui: &mut Ui, d: &mut Draft, detail: &SiteDetail, certs: &[ops_proto:
         }
     }
     ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.radio_value(&mut d.custom, false, tr("选择已有证书"));
+        ui.radio_value(&mut d.custom, true, tr("粘贴自备证书"));
+    });
+    ui.add_space(4.0);
+    if d.custom {
+        custom_form(ui, d);
+        return;
+    }
     ui.label(tr("证书"));
     let selected = match &d.cert {
         None => tr("不启用 HTTPS").to_string(),
@@ -856,6 +914,40 @@ fn ssl_form(ui: &mut Ui, d: &mut Draft, detail: &SiteDetail, certs: &[ops_proto:
     } else if detail.summary.ssl.is_some() {
         widgets::muted(ui, tr("关闭后同时移除到 HTTPS 的跳转。"));
     }
+}
+
+/// 粘贴证书内容：左侧私钥，右侧证书链
+fn custom_form(ui: &mut Ui, d: &mut Draft) {
+    ui.columns(2, |cols| {
+        cols[0].label(tr("密钥(KEY)"));
+        multiline(
+            &mut cols[0],
+            &mut d.custom_key,
+            "-----BEGIN PRIVATE KEY-----",
+            16,
+        );
+        cols[1].label(tr("证书(PEM格式)"));
+        multiline(
+            &mut cols[1],
+            &mut d.custom_cert,
+            "-----BEGIN CERTIFICATE-----",
+            16,
+        );
+    });
+    ui.add_space(4.0);
+    ui.checkbox(
+        &mut d.force_https,
+        tr("强制 HTTPS（HTTP 请求跳转到 HTTPS）"),
+    );
+    widgets::muted(
+        ui,
+        tr("粘贴 *.key 与 *.pem 的内容后保存。保存时会校验证书与私钥是否匹配。"),
+    );
+    widgets::muted(
+        ui,
+        tr("PEM 格式证书 = 域名证书 + 中间证书（root_bundle），按此顺序拼接；浏览器提示证书链不完整时请检查。"),
+    );
+    widgets::muted(ui, tr("证书保存为本站专用，之后重新粘贴会替换它。"));
 }
 
 fn redirect_form(ui: &mut Ui, list: &mut Vec<Redirect>) {
@@ -987,6 +1079,15 @@ mod tests {
         assert!(matches!(d.change(Tab::Domains), Ok(SiteChange::Domains(l)) if l.len() == 2));
         assert!(matches!(d.change(Tab::Proxy), Ok(SiteChange::Proxy(None))));
         assert!(matches!(d.change(Tab::Ssl), Ok(SiteChange::Ssl(None))));
+        d.custom = true;
+        assert!(d.change(Tab::Ssl).is_err());
+        d.custom_key = "k".into();
+        d.custom_cert = "c".into();
+        assert!(matches!(
+            d.change(Tab::Ssl),
+            Ok(SiteChange::SslCustom { .. })
+        ));
+        d.custom = false;
         d.access_mode = AccessMode::Allow;
         assert!(d.change(Tab::Access).is_err());
         d.root.clear();

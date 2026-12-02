@@ -34,6 +34,7 @@ pub enum Page {
     Cron,
     Software,
     Files,
+    Assistant,
 }
 
 /// 可加载的数据区
@@ -64,6 +65,8 @@ pub enum Slot {
 /// 收到响应后的处理方式
 pub enum Tag {
     Load(Slot),
+    /// AI 助手请求的服务器操作，值为 agent 一侧的票据
+    Assistant(u64),
     /// 修改类操作：提示结果并刷新相关数据。`target` 用于禁用对应的按钮。
     Action {
         target: String,
@@ -370,6 +373,10 @@ pub struct Session {
     pub client: Client,
     pub address: String,
     pub username: String,
+    /// 账户头像（裁剪后的图片）与它的纹理
+    pub assistant: crate::assistant::Assistant,
+    pub avatar: Option<egui::ColorImage>,
+    avatar_texture: Option<egui::TextureHandle>,
     pub fingerprint: String,
     pub page: Page,
     pub pending: HashMap<u64, Tag>,
@@ -413,6 +420,9 @@ impl Session {
             client,
             address: profile.address.clone(),
             username: profile.username.clone(),
+            assistant: crate::assistant::Assistant::new(),
+            avatar: crate::avatar::load(&profile.address, &profile.username),
+            avatar_texture: None,
             fingerprint: profile.fingerprint.clone(),
             page: Page::Overview,
             pending: HashMap::new(),
@@ -1005,6 +1015,32 @@ impl Session {
         }
     }
 
+    /// 头像纹理，图片变化后重新生成
+    pub fn avatar_texture(&mut self, ctx: &egui::Context) -> Option<&egui::TextureHandle> {
+        if self.avatar_texture.is_none() {
+            let image = self.avatar.clone()?;
+            self.avatar_texture = Some(ctx.load_texture("avatar", image, Default::default()));
+        }
+        self.avatar_texture.as_ref()
+    }
+
+    pub fn set_avatar(&mut self, source: &std::path::Path) {
+        match crate::avatar::save(&self.address, &self.username, source) {
+            Ok(image) => {
+                self.avatar = Some(image);
+                self.avatar_texture = None;
+                self.toast(ToastKind::Success, tr("头像已更新"));
+            }
+            Err(e) => self.toast(ToastKind::Error, format!("{e:#}")),
+        }
+    }
+
+    pub fn clear_avatar(&mut self) {
+        crate::avatar::remove(&self.address, &self.username);
+        self.avatar = None;
+        self.avatar_texture = None;
+    }
+
     pub fn toast(&mut self, kind: ToastKind, message: impl Into<String>) {
         let full: String = message.into();
         let (first, detail) = headline(&full);
@@ -1123,6 +1159,10 @@ impl Session {
         let Some(tag) = self.pending.remove(&id) else {
             return;
         };
+        if let Tag::Assistant(ticket) = tag {
+            self.assistant_reply(ticket, result);
+            return;
+        }
         let response = match result {
             Ok(r) => r,
             Err(e) => {
@@ -1209,6 +1249,7 @@ impl Session {
             }
         };
         match tag {
+            Tag::Assistant(_) => {}
             Tag::Load(slot) => {
                 self.errors.remove(&slot);
                 if let Response::Settings(value) = &response {
@@ -1304,7 +1345,7 @@ impl Session {
                 if self.editor.as_ref().is_some_and(|e| !e.dirty()) {
                     self.editor = None;
                 }
-                self.succeeded(response, vec![Slot::Sites, Slot::WebFiles]);
+                self.succeeded(response, vec![Slot::Sites, Slot::WebFiles, Slot::Certs]);
             }
             Tag::SiteLog { path, error } => {
                 if let (Response::Text(text), Some(editor)) = (response, self.dock.site_mut(&path))
@@ -1367,6 +1408,20 @@ pub struct LoginForm {
     pub error: Option<String>,
     /// 下一帧将焦点放到密码框
     pub focus_password: bool,
+    /// 服务器标签：名称、分组与颜色
+    pub name: String,
+    pub group: String,
+    pub color: u8,
+}
+
+impl LoginForm {
+    /// 分组名，未填写时归入默认分组
+    pub fn group_name(&self) -> String {
+        match self.group.trim() {
+            "" => profiles::DEFAULT_GROUP.to_string(),
+            g => g.to_string(),
+        }
+    }
 }
 
 pub enum Message {
@@ -1396,6 +1451,10 @@ pub struct App {
     pub session: Option<Session>,
     /// 登录完成前就到达的事件
     early: Vec<Event>,
+    /// 窗口当前处于登录（固定大小）还是主界面（可缩放）模式
+    window_login: Option<bool>,
+    /// 登录窗口当前高度
+    login_height: f32,
 }
 
 impl App {
@@ -1421,11 +1480,99 @@ impl App {
             proxy,
             session: None,
             early: Vec::new(),
+            window_login: None,
+            login_height: ui::login::HEIGHT,
         };
         if !app.profiles.is_empty() {
             app.select_profile(0);
         }
         Ok(app)
+    }
+
+    /// 已保存服务器的名称、分组或颜色被修改时立即保存
+    pub fn save_profile_labels(&mut self) {
+        let (name, group, color) = (
+            self.login.name.trim().to_string(),
+            self.login.group_name(),
+            self.login.color,
+        );
+        let address = self.login.address.trim();
+        let username = self.login.username.trim();
+        let Some(p) = self
+            .profiles
+            .iter_mut()
+            .find(|p| p.address == address && p.username == username)
+        else {
+            return;
+        };
+        if (&p.name, &p.group, p.color) == (&name, &group, color) {
+            return;
+        }
+        (p.name, p.group, p.color) = (name, group, color);
+        if let Err(e) = profiles::save(&self.profiles) {
+            self.login.error = Some(e.to_string());
+        }
+    }
+
+    /// 登录窗口高度跟随内容，限制在最小与最大高度之间
+    pub fn fit_login_height(&mut self, content: f32) {
+        if self.window_login != Some(true) {
+            return;
+        }
+        // 不超过屏幕可用高度（留出菜单栏与任务栏），超出的内容在窗口内滚动
+        let screen = self
+            .ctx
+            .input(|i| i.viewport().monitor_size)
+            .map_or(ui::login::MAX_HEIGHT, |m| m.y - 100.0);
+        let most = screen.clamp(ui::login::MIN_HEIGHT, ui::login::MAX_HEIGHT);
+        let wanted = content.clamp(ui::login::MIN_HEIGHT, most).ceil();
+        if (wanted - self.login_height).abs() < 1.0 {
+            return;
+        }
+        self.login_height = wanted;
+        self.ctx.send_viewport_cmd_to(
+            egui::ViewportId::ROOT,
+            egui::ViewportCommand::InnerSize(egui::vec2(ui::login::WIDTH, wanted)),
+        );
+        self.ctx.request_repaint();
+    }
+
+    /// 登录页窗口宽度固定、高度自适应；进入主界面后恢复为可缩放
+    fn fit_window(&mut self, login: bool) {
+        if self.window_login == Some(login) {
+            return;
+        }
+        self.window_login = Some(login);
+        use egui::{vec2, ViewportCommand as V};
+        let id = egui::ViewportId::ROOT;
+        let send = |c| self.ctx.send_viewport_cmd_to(id, c);
+        if login {
+            send(V::MinInnerSize(vec2(
+                ui::login::WIDTH,
+                ui::login::MIN_HEIGHT,
+            )));
+            send(V::MaxInnerSize(vec2(
+                ui::login::WIDTH,
+                ui::login::MAX_HEIGHT,
+            )));
+            send(V::InnerSize(vec2(ui::login::WIDTH, self.login_height)));
+            send(V::Resizable(false));
+            send(V::EnableButtons {
+                close: true,
+                minimized: true,
+                maximize: false,
+            });
+        } else {
+            send(V::MaxInnerSize(vec2(10_000.0, 10_000.0)));
+            send(V::MinInnerSize(vec2(980.0, 620.0)));
+            send(V::Resizable(true));
+            send(V::EnableButtons {
+                close: true,
+                minimized: true,
+                maximize: true,
+            });
+            send(V::InnerSize(vec2(1240.0, 800.0)));
+        }
     }
 
     pub fn select_profile(&mut self, index: usize) {
@@ -1435,6 +1582,9 @@ impl App {
                 username: p.username.clone(),
                 fingerprint: p.fingerprint.clone(),
                 focus_password: true,
+                name: p.name.clone(),
+                group: p.group.clone(),
+                color: p.color,
                 ..Default::default()
             };
         }
@@ -1445,7 +1595,7 @@ impl App {
         crate::fonts::install(&self.ctx, language);
         self.ctx.send_viewport_cmd_to(
             egui::ViewportId::ROOT,
-            egui::ViewportCommand::Title(tr("OpsPanel 运维客户端").into()),
+            egui::ViewportCommand::Title(tr("V8 运维客户端").into()),
         );
         if let Err(e) = profiles::save_language(language) {
             if let Some(s) = &mut self.session {
@@ -1537,9 +1687,15 @@ impl App {
             address: self.login.address.trim().to_string(),
             username: self.login.username.trim().to_string(),
             fingerprint: self.login.fingerprint.clone(),
+            name: self.login.name.trim().to_string(),
+            group: self.login.group_name(),
+            color: self.login.color,
         };
         self.login.password.clear();
         let mut session = Session::new(client, &profile);
+        session
+            .assistant
+            .attach(self.runtime.handle().clone(), self.ctx.clone());
         profiles::remember(&mut self.profiles, profile);
         if let Err(e) = profiles::save(&self.profiles) {
             session.toast(ToastKind::Error, tf!("无法保存连接记录: {}", e));
@@ -1607,6 +1763,7 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.fit_window(self.session.is_none());
         if self.session.is_some() {
             ui::main_screen(self, ui);
         } else {

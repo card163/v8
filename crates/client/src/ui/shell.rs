@@ -343,13 +343,22 @@ pub fn main_screen(app: &mut App, ui: &mut Ui) {
                 .frame(Frame::new().fill(fill))
                 .show(ui, |ui| super::page(app, ui));
         } else {
-            widgets::main_area(ui, |ui| super::page(app, ui));
+            // AI 助手页是对话界面，底色用白色（深色主题为卡片色）
+            let fill = if s.page == Page::Assistant {
+                palette(ui).surface
+            } else {
+                palette(ui).bg
+            };
+            widgets::main_area_on(ui, fill, |ui| super::page(app, ui));
         }
     }
     let Some(s) = app.session.as_mut() else {
         return;
     };
-    for wake in [s.poll_jobs(), s.poll_software()].into_iter().flatten() {
+    for wake in [s.poll_jobs(), s.poll_software(), s.poll_assistant()]
+        .into_iter()
+        .flatten()
+    {
         ctx.request_repaint_after(wake);
     }
     super::picker::show(s, ui, false);

@@ -10,13 +10,15 @@ base64 = "0.23.1"
 dirs = "7.0.0"
 eframe = "0.37.0"
 egui_extras = "0.37"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
+pulldown-cmark = { version = "0.13", default-features = false }
 ops-proto = { version = "0.1.0", path = "../proto" }
 rfd = "0.18.0"
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "logging"] }
 serde = "1.0.229"
 serde_json = "1.0.154"
 sha2 = "0.11.3"
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "time", "sync", "io-util", "macros"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "time", "sync", "io-util", "macros", "process"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "logging"] }
 
 # 端到端测试需要在进程内启动服务端（服务端仅支持类 Unix 系统）

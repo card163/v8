@@ -14,6 +14,25 @@ pub struct Profile {
     pub address: String,
     pub username: String,
     pub fingerprint: String,
+    /// 显示名称，空表示直接显示地址
+    #[serde(default)]
+    pub name: String,
+    #[serde(default = "default_group")]
+    pub group: String,
+    /// 标记颜色，`ui::login::COLORS` 的序号
+    #[serde(default)]
+    pub color: u8,
+}
+
+pub const DEFAULT_GROUP: &str = "default";
+
+fn default_group() -> String {
+    DEFAULT_GROUP.into()
+}
+
+/// 客户端配置目录
+pub fn config_dir() -> Result<PathBuf> {
+    Ok(path()?.parent().context(tr("路径无效"))?.to_path_buf())
 }
 
 fn path() -> Result<PathBuf> {
@@ -44,8 +63,10 @@ pub fn save(list: &[Profile]) -> Result<()> {
 pub fn remember(list: &mut Vec<Profile>, profile: Profile) {
     list.retain(|p| !(p.address == profile.address && p.username == profile.username));
     list.insert(0, profile);
-    list.truncate(20);
+    list.truncate(MAX_PROFILES);
 }
+
+const MAX_PROFILES: usize = 200;
 
 pub fn load_theme() -> ThemePreference {
     let text = path()

@@ -35,6 +35,7 @@ pub struct App {
     hashing: Semaphore,
     idle_timeout: Duration,
     max_session: Duration,
+    allow_exec: bool,
 }
 
 impl App {
@@ -57,6 +58,7 @@ impl App {
             hashing: Semaphore::new(4),
             idle_timeout: Duration::from_secs(cfg.idle_timeout_mins.max(1) * 60),
             max_session: Duration::from_secs(cfg.max_session_hours.max(1) * 3600),
+            allow_exec: cfg.allow_exec,
         })
     }
 }
@@ -141,15 +143,19 @@ async fn handle(
             return Err(e);
         }
     };
+    let mut features: Vec<String> = vec![
+        ops_proto::FEATURE_SOFTWARE.into(),
+        ops_proto::FEATURE_SITES.into(),
+        ops_proto::FEATURE_BACKUP_JOB.into(),
+        ops_proto::FEATURE_FILES.into(),
+        ops_proto::FEATURE_SETTINGS.into(),
+    ];
+    if app.allow_exec {
+        features.push(ops_proto::FEATURE_EXEC.into());
+    }
     let hello = ServerMessage::LoggedIn {
         idle_timeout_secs: app.idle_timeout.as_secs(),
-        features: vec![
-            ops_proto::FEATURE_SOFTWARE.into(),
-            ops_proto::FEATURE_SITES.into(),
-            ops_proto::FEATURE_BACKUP_JOB.into(),
-            ops_proto::FEATURE_FILES.into(),
-            ops_proto::FEATURE_SETTINGS.into(),
-        ],
+        features,
     };
     send(&mut writer, &hello).await?;
 
@@ -307,6 +313,11 @@ async fn execute(app: &Arc<App>, session: &Session, request: Request) -> Result<
     let summary = request.audited().then(|| modules::summary(&request));
     let result = match request {
         Request::ChangePassword { old, new } => change_password(app, session, old, new).await,
+        Request::ExecRun { .. } | Request::ExecReadFile { .. } | Request::ExecWriteFile { .. }
+            if !app.allow_exec =>
+        {
+            Err(anyhow::anyhow!("服务器已关闭命令执行（配置项 allow_exec）"))
+        }
         other => modules::dispatch(&app.ctx, other).await,
     };
     if let Some(s) = summary {

@@ -9,7 +9,8 @@ use crate::util;
 use anyhow::{bail, Context as _, Result};
 use conf::Node;
 use ops_proto::{
-    AccessMode, AccessRule, ServiceAction, SiteCert, SiteChange, SiteDetail, SiteSummary, WebServer,
+    AccessMode, AccessRule, ServiceAction, SiteCert, SiteChange, SiteDetail, SiteSummary,
+    SslSetting, WebServer,
 };
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -341,6 +342,26 @@ fn log_default(ctx: &Context, name: &str) -> String {
         .into_owned()
 }
 
+/// 站点自备证书的名称，由配置文件名得出
+fn site_cert_name(path: &str) -> String {
+    let stem = Path::new(path)
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy();
+    let clean: String = stem
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || "_-".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(50)
+        .collect();
+    format!("site-{clean}")
+}
+
 /// 应用一项修改：校验通过后重载服务，失败则恢复原文件
 pub async fn update(
     ctx: &Context,
@@ -353,12 +374,34 @@ pub async fn update(
     if current.revision != expected {
         bail!("配置文件已被其他操作修改，请刷新后重试");
     }
+    // 自备证书：校验并保存证书文件，再按所选证书启用 HTTPS
+    let custom = matches!(change, SiteChange::SslCustom { .. });
+    let change = match change {
+        SiteChange::SslCustom {
+            cert_pem,
+            key_pem,
+            force_https,
+        } => {
+            let (cert_path, key_path) =
+                certs::save_site_cert(ctx, &site_cert_name(path), &cert_pem, &key_pem)?;
+            SiteChange::Ssl(Some(SslSetting {
+                cert_path,
+                key_path,
+                force_https,
+            }))
+        }
+        other => other,
+    };
     let raw = matches!(change, SiteChange::Raw(_));
     if let Some(reason) = current.summary.readonly.as_ref().filter(|_| !raw) {
         bail!("该站点不能分项设置：{reason}");
     }
     let content = edit::apply(&current.content, &change)?;
     if content == current.content {
+        // 替换同一站点的自备证书时配置不变，但需要重载才能使用新证书
+        if custom && current.summary.enabled != Some(false) {
+            return reload("证书已更新").await;
+        }
         return Ok("没有需要保存的变化".into());
     }
     // 写入前再确认生成的结果可以解析；手工编辑的内容交给 nginx -t 判断

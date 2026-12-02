@@ -350,11 +350,16 @@ pub fn side_head(
 
 /// 带内边距的主内容区
 pub fn main_area<R>(ui: &mut Ui, content: impl FnOnce(&mut Ui) -> R) -> R {
-    let p = palette(ui);
+    let fill = palette(ui).bg;
+    main_area_on(ui, fill, content)
+}
+
+/// 与 [`main_area`] 相同，底色由调用方指定
+pub fn main_area_on<R>(ui: &mut Ui, fill: egui::Color32, content: impl FnOnce(&mut Ui) -> R) -> R {
     egui::CentralPanel::default()
         .frame(
             Frame::new()
-                .fill(p.bg)
+                .fill(fill)
                 .inner_margin(Margin::symmetric(24, 18)),
         )
         .show(ui, content)
@@ -688,4 +693,25 @@ pub fn bottom_right(id: &str) -> egui::Area {
     egui::Area::new(egui::Id::unique(id))
         .anchor(Align2::RIGHT_BOTTOM, [-16.0, -44.0])
         .order(egui::Order::Foreground)
+}
+
+/// 软件标志：绿底白色 V，与应用图标一致
+pub fn logo(ui: &mut Ui, size: f32) {
+    let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(
+        rect,
+        size * 0.225,
+        egui::Color32::from_rgb(0x22, 0xB0, 0x55),
+    );
+    let at = |x: f32, y: f32| rect.min + egui::vec2(x, y) * size;
+    let (left, bottom, right) = (at(0.31, 0.33), at(0.5, 0.70), at(0.69, 0.33));
+    let width = size * 0.15;
+    let stroke = egui::Stroke::new(width, egui::Color32::WHITE);
+    painter.line_segment([left, bottom], stroke);
+    painter.line_segment([bottom, right], stroke);
+    // 圆头
+    for p in [left, bottom, right] {
+        painter.circle_filled(p, width / 2.0, egui::Color32::WHITE);
+    }
 }

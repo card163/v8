@@ -1,0 +1,735 @@
+//! AI 助手页：与 ACP agent 对话，agent 通过 V8 在当前服务器上执行命令、读写文件。
+
+use super::theme::{self, palette};
+use super::widgets::{self, Tone};
+use crate::app::Session;
+use crate::assistant::{Item, Status};
+use eframe::egui::{self, Frame, Margin, RichText, Stroke, Ui};
+use ops_client::i18n::tr;
+use ops_client::tf;
+use ops_proto::FEATURE_EXEC;
+
+fn open_settings(s: &mut Session) {
+    s.views.settings.tab = super::settings::Tab::Agents;
+    s.views.settings.show_window();
+}
+
+pub fn show(s: &mut Session, ui: &mut Ui) {
+    let status = s.assistant.status;
+    widgets::header(ui, tr("AI 助手"), |ui| {
+        if widgets::button(ui, tr("设置")) {
+            open_settings(s);
+        }
+        let started = !s.assistant.items.is_empty() || status != Status::Idle;
+        if started && widgets::button(ui, tr("新对话")) {
+            s.assistant_cancel();
+            s.assistant.reset();
+        }
+        agent_picker(s, ui, status == Status::Idle);
+    });
+    if s.assistant.agents.is_empty() {
+        if widgets::empty(
+            ui,
+            tr("还没有 AI 助手"),
+            tr("注册一个支持 ACP 的 agent（如 Claude Code、Codex）后，就可以让它帮你排查和处理这台服务器。"),
+            Some(tr("添加 Agent")),
+        ) {
+            open_settings(s);
+        }
+        return;
+    }
+    if !s.client.supports(FEATURE_EXEC) {
+        widgets::status(
+            ui,
+            Tone::Warn,
+            tr("这台服务器没有开启命令执行（旧版本，或配置了 allow_exec = false），助手无法操作服务器。"),
+        );
+        ui.add_space(4.0);
+    }
+    s.assistant_ensure_started();
+    input_bar(s, ui);
+    transcript(s, ui);
+}
+
+fn agent_picker(s: &mut Session, ui: &mut Ui, enabled: bool) {
+    let name = s
+        .assistant
+        .current()
+        .map_or_else(String::new, |a| a.name.clone());
+    ui.add_enabled_ui(enabled, |ui| {
+        egui::ComboBox::from_id_salt("assistant_agent")
+            .selected_text(name)
+            .width(170.0)
+            .show_ui(ui, |ui| {
+                let list = s.assistant.agents.clone();
+                for a in list {
+                    let on = s.assistant.selected.as_deref() == Some(a.id.as_str());
+                    if ui.selectable_label(on, &a.name).clicked() {
+                        s.assistant.selected = Some(a.id);
+                    }
+                }
+            });
+    });
+    let (tone, text) = match s.assistant.status {
+        Status::Idle => (Tone::Idle, tr("未启动")),
+        Status::Starting => (Tone::Warn, tr("启动中")),
+        Status::Ready => (Tone::Ok, tr("就绪")),
+        Status::Busy => (Tone::Warn, tr("处理中")),
+    };
+    widgets::chip(ui, tone, text);
+}
+
+fn input_bar(s: &mut Session, ui: &mut Ui) {
+    let p = palette(ui);
+    egui::Panel::bottom("assistant_input")
+        .resizable(false)
+        .show_separator_line(false)
+        .frame(Frame::new().fill(p.surface).inner_margin(Margin {
+            top: 8,
+            bottom: 4,
+            ..Margin::ZERO
+        }))
+        .show(ui, |ui| {
+            approvals(s, ui);
+            slash_menu(s, ui);
+            composer(s, ui);
+            options_row(s, ui);
+        });
+}
+
+const EDIT_ID: &str = "assistant_edit";
+
+/// 输入框：像 Claude Code 一样，底部左侧“＋”，右侧发送；Enter 发送，Shift+Enter 换行
+fn composer(s: &mut Session, ui: &mut Ui) {
+    let p = palette(ui);
+    let id = egui::Id::NULL.with(EDIT_ID);
+    let focused = ui.memory(|m| m.has_focus(id));
+    let busy = s.assistant.status == Status::Busy;
+    let mut send = false;
+    let mut stop = false;
+    if focused {
+        ui.input_mut(|i| {
+            let shift = i.modifiers.shift;
+            if (!shift && i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
+                || i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)
+            {
+                send = true;
+            }
+            if busy && i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
+                stop = true;
+            }
+        });
+        history_keys(s, ui);
+        // 输入框为空时，Tab 填入 agent 预测的下一条提示词
+        if s.assistant.input.is_empty()
+            && s.assistant.suggestion.is_some()
+            && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Tab))
+        {
+            s.assistant.input = s.assistant.suggestion.take().unwrap_or_default();
+        }
+    }
+    let border = if focused { p.accent } else { p.border_strong };
+    let mut picked = None;
+    let mut new_chat = false;
+    Frame::new()
+        .fill(p.surface)
+        .stroke(Stroke::new(1.0, border))
+        .corner_radius(16)
+        .inner_margin(Margin::symmetric(14, 10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            attachment_chips(s, ui);
+            egui::ScrollArea::vertical()
+                .id_salt("assistant_edit_scroll")
+                .max_height(200.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    let hint = match &s.assistant.suggestion {
+                        Some(tip) => tip.clone(),
+                        None => tr("给 AI 助手发消息，输入 / 查看命令").to_string(),
+                    };
+                    ui.add(
+                        egui::TextEdit::multiline(&mut s.assistant.input)
+                            .id(id)
+                            .frame(egui::Frame::NONE)
+                            .hint_text(hint)
+                            .desired_rows(2)
+                            .desired_width(f32::INFINITY),
+                    );
+                });
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                let plus = round_button(ui, 28.0, false);
+                egui::Popup::menu(&plus).show(|ui| {
+                    ui.set_min_width(150.0);
+                    if widgets::button(ui, tr("添加图片…")) {
+                        picked = rfd::FileDialog::new()
+                            .add_filter(tr("图片"), &["png", "jpg", "jpeg", "gif", "webp"])
+                            .pick_files();
+                        ui.close();
+                    }
+                    if widgets::button(ui, tr("新对话")) {
+                        new_chat = true;
+                        ui.close();
+                    }
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let has_input =
+                        !s.assistant.input.trim().is_empty() || !s.assistant.attachments.is_empty();
+                    let tip = s.assistant.input.is_empty() && s.assistant.suggestion.is_some();
+                    if busy {
+                        if send_button(ui, true, true) {
+                            stop = true;
+                        }
+                    } else if send_button(ui, has_input, false) {
+                        send = true;
+                    }
+                    if tip && !busy {
+                        widgets::muted(ui, tr("Tab 采用建议"));
+                    }
+                });
+            });
+        });
+    if let Some(files) = picked {
+        for f in files {
+            s.assistant_attach(&f);
+        }
+    }
+    if new_chat {
+        s.assistant_cancel();
+        s.assistant.reset();
+        s.assistant_ensure_started();
+    }
+    if stop {
+        s.assistant_cancel();
+    }
+    let has_input = !s.assistant.input.trim().is_empty() || !s.assistant.attachments.is_empty();
+    if send && has_input && !busy {
+        let text = std::mem::take(&mut s.assistant.input);
+        s.assistant_send(text);
+        ui.memory_mut(|m| m.request_focus(id));
+    }
+}
+
+/// ↑ ↓ 翻看发过的消息
+fn history_keys(s: &mut Session, ui: &mut Ui) {
+    let a = &mut s.assistant;
+    if a.history.is_empty() {
+        return;
+    }
+    let browsing = a.history_pos.is_some();
+    if a.input.is_empty() || browsing {
+        let up = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp));
+        let down = browsing
+            && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown));
+        if up {
+            let pos = match a.history_pos {
+                Some(0) => 0,
+                Some(n) => n - 1,
+                None => a.history.len() - 1,
+            };
+            a.history_pos = Some(pos);
+            a.input = a.history[pos].clone();
+        } else if down {
+            match a.history_pos {
+                Some(n) if n + 1 < a.history.len() => {
+                    a.history_pos = Some(n + 1);
+                    a.input = a.history[n + 1].clone();
+                }
+                _ => {
+                    a.history_pos = None;
+                    a.input.clear();
+                }
+            }
+        }
+    }
+}
+
+fn attachment_chips(s: &mut Session, ui: &mut Ui) {
+    if s.assistant.attachments.is_empty() {
+        return;
+    }
+    let mut remove = None;
+    ui.horizontal_wrapped(|ui| {
+        for (i, att) in s.assistant.attachments.iter().enumerate() {
+            if ui
+                .small_button(format!("🖼 {}  ✕", att.name))
+                .on_hover_text(tr("移除"))
+                .clicked()
+            {
+                remove = Some(i);
+            }
+        }
+    });
+    if let Some(i) = remove {
+        s.assistant.attachments.remove(i);
+    }
+    ui.add_space(4.0);
+}
+
+/// 圆形按钮；`plus` 为假时画“＋”
+fn round_button(ui: &mut Ui, size: f32, _filled: bool) -> egui::Response {
+    let p = palette(ui);
+    let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::click());
+    let color = if response.hovered() { p.text } else { p.muted };
+    let c = rect.center();
+    ui.painter()
+        .circle_stroke(c, size / 2.0 - 1.0, Stroke::new(1.0, p.border_strong));
+    let r = size * 0.22;
+    let stroke = Stroke::new(1.6, color);
+    ui.painter()
+        .line_segment([c - egui::vec2(r, 0.0), c + egui::vec2(r, 0.0)], stroke);
+    ui.painter()
+        .line_segment([c - egui::vec2(0.0, r), c + egui::vec2(0.0, r)], stroke);
+    response.on_hover_text(tr("添加图片或新对话"))
+}
+
+/// 发送（向上箭头）或停止（方块）
+fn send_button(ui: &mut Ui, enabled: bool, stop: bool) -> bool {
+    let p = palette(ui);
+    let size = 30.0;
+    let sense = if enabled {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(size), sense);
+    let fill = if enabled {
+        p.accent
+    } else {
+        p.accent.gamma_multiply(0.35)
+    };
+    let fill = if response.hovered() && enabled {
+        fill.gamma_multiply(0.9)
+    } else {
+        fill
+    };
+    let c = rect.center();
+    ui.painter().circle_filled(c, size / 2.0, fill);
+    let white = p.on_accent;
+    if stop {
+        let half = size * 0.17;
+        ui.painter().rect_filled(
+            egui::Rect::from_center_size(c, egui::Vec2::splat(half * 2.0)),
+            2.0,
+            white,
+        );
+    } else {
+        let stroke = Stroke::new(2.0, white);
+        let h = size * 0.2;
+        ui.painter()
+            .line_segment([c + egui::vec2(0.0, h), c - egui::vec2(0.0, h)], stroke);
+        ui.painter().line_segment(
+            [
+                c - egui::vec2(0.0, h),
+                c + egui::vec2(-h * 0.8, -h + h * 0.8),
+            ],
+            stroke,
+        );
+        ui.painter().line_segment(
+            [
+                c - egui::vec2(0.0, h),
+                c + egui::vec2(h * 0.8, -h + h * 0.8),
+            ],
+            stroke,
+        );
+    }
+    let hint = if stop {
+        tr("停止（Esc）")
+    } else {
+        tr("发送（Enter）")
+    };
+    response.on_hover_text(hint).clicked()
+}
+
+/// 输入框下方：模型、思考强度、权限模式与上下文占用
+fn options_row(s: &mut Session, ui: &mut Ui) {
+    let p = palette(ui);
+    ui.add_space(4.0);
+    let mut set_config: Option<(String, String)> = None;
+    let mut set_mode: Option<String> = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let a = &s.assistant;
+        if a.config.is_empty() && a.modes.is_empty() {
+            let text = match a.status {
+                Status::Starting => tr("正在启动…"),
+                _ => tr("发送第一条消息时启动助手"),
+            };
+            widgets::muted(ui, text);
+        }
+        // 模型在前，其余选项按 agent 给出的顺序
+        let mut order: Vec<&crate::acp::ConfigOption> = a.config.iter().collect();
+        order.sort_by_key(|o| o.category != "model");
+        for o in order {
+            let current = o
+                .options
+                .iter()
+                .find(|c| c.id == o.current)
+                .map_or(o.current.as_str(), |c| c.name.as_str());
+            egui::ComboBox::from_id_salt(("assistant_cfg", &o.id))
+                .selected_text(RichText::new(current).color(p.muted))
+                .show_ui(ui, |ui| {
+                    for c in &o.options {
+                        let on = c.id == o.current;
+                        let r = ui.selectable_label(on, &c.name);
+                        let r = if c.description.is_empty() {
+                            r
+                        } else {
+                            r.on_hover_text(&c.description)
+                        };
+                        if r.clicked() && !on {
+                            set_config = Some((o.id.clone(), c.id.clone()));
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(&o.name);
+        }
+        if !a.modes.is_empty() {
+            let current = a
+                .modes
+                .iter()
+                .find(|m| m.id == a.mode)
+                .map_or(a.mode.as_str(), |m| m.name.as_str());
+            egui::ComboBox::from_id_salt("assistant_mode")
+                .selected_text(RichText::new(current).color(p.muted))
+                .show_ui(ui, |ui| {
+                    for m in &a.modes {
+                        let on = m.id == a.mode;
+                        let r = ui.selectable_label(on, &m.name);
+                        let r = if m.description.is_empty() {
+                            r
+                        } else {
+                            r.on_hover_text(&m.description)
+                        };
+                        if r.clicked() && !on {
+                            set_mode = Some(m.id.clone());
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(tr("权限模式"));
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if let Some((used, size)) = a.usage {
+                context_ring(ui, used, size);
+            }
+        });
+    });
+    if let Some((id, value)) = set_config {
+        s.assistant_set_config(&id, &value);
+    }
+    if let Some(mode) = set_mode {
+        s.assistant_set_mode(&mode);
+    }
+}
+
+/// 上下文窗口占用的圆环
+fn context_ring(ui: &mut Ui, used: u64, size: u64) {
+    let p = palette(ui);
+    let ratio = if size == 0 {
+        0.0
+    } else {
+        (used as f32 / size as f32).clamp(0.0, 1.0)
+    };
+    let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(18.0), egui::Sense::hover());
+    let c = rect.center();
+    let radius = 7.0;
+    ui.painter()
+        .circle_stroke(c, radius, Stroke::new(2.0, p.border_strong));
+    if ratio > 0.0 {
+        let color = if ratio > 0.9 { p.bad } else { p.accent };
+        let steps = ((ratio * 48.0).ceil() as usize).max(2);
+        let points: Vec<egui::Pos2> = (0..=steps)
+            .map(|k| {
+                let a = -std::f32::consts::FRAC_PI_2
+                    + ratio * std::f32::consts::TAU * k as f32 / steps as f32;
+                c + egui::vec2(a.cos(), a.sin()) * radius
+            })
+            .collect();
+        ui.painter()
+            .add(egui::Shape::line(points, Stroke::new(2.0, color)));
+    }
+    response.on_hover_text(tf!(
+        "上下文已用 {}%（{} / {} tokens）",
+        (ratio * 100.0).round() as u32,
+        used,
+        size
+    ));
+}
+
+/// 输入以 / 开头时列出 agent 的斜杠命令，点击或按 Tab 补全
+fn slash_menu(s: &mut Session, ui: &mut Ui) {
+    let p = palette(ui);
+    let input = s.assistant.input.clone();
+    let Some(prefix) = input.strip_prefix('/') else {
+        return;
+    };
+    if prefix.contains(char::is_whitespace) || s.assistant.commands.is_empty() {
+        return;
+    }
+    let prefix = prefix.to_lowercase();
+    let matches: Vec<crate::acp::SlashCommand> = s
+        .assistant
+        .commands
+        .iter()
+        .filter(|c| c.name.to_lowercase().starts_with(&prefix))
+        .take(8)
+        .cloned()
+        .collect();
+    if matches.is_empty() {
+        return;
+    }
+    let id = egui::Id::NULL.with(EDIT_ID);
+    let tab = ui.memory(|m| m.has_focus(id))
+        && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Tab));
+    let mut chosen = tab.then(|| matches[0].name.clone());
+    Frame::new()
+        .fill(p.surface)
+        .stroke(Stroke::new(1.0, p.border))
+        .corner_radius(10)
+        .inner_margin(Margin::symmetric(8, 6))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            for c in &matches {
+                let line = if c.description.is_empty() {
+                    format!("/{}", c.name)
+                } else {
+                    let d: String = c.description.chars().take(60).collect();
+                    format!("/{}   {d}", c.name)
+                };
+                if ui.selectable_label(false, line).clicked() {
+                    chosen = Some(c.name.clone());
+                }
+            }
+        });
+    ui.add_space(4.0);
+    if let Some(name) = chosen {
+        s.assistant.input = format!("/{name} ");
+        ui.memory_mut(|m| m.request_focus(id));
+    }
+}
+
+/// 待用户确认的服务器操作与 agent 的权限请求
+fn approvals(s: &mut Session, ui: &mut Ui) {
+    let p = palette(ui);
+    auth_card(s, ui);
+    let mut decision: Option<(u64, bool, bool)> = None;
+    for a in &s.assistant.approvals {
+        Frame::new()
+            .fill(p.surface)
+            .stroke(Stroke::new(1.5, p.warn))
+            .corner_radius(theme::R_BOX)
+            .inner_margin(Margin::same(12))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new(tr("AI 请求在服务器上执行")).font(theme::bold(13.5)));
+                ui.add(
+                    egui::Label::new(RichText::new(&a.summary).monospace())
+                        .wrap()
+                        .selectable(true),
+                );
+                ui.horizontal(|ui| {
+                    if widgets::primary(ui, tr("允许"), true) {
+                        decision = Some((a.ticket, true, false));
+                    }
+                    if widgets::button(ui, tr("本次会话内都允许")) {
+                        decision = Some((a.ticket, true, true));
+                    }
+                    if widgets::button(ui, tr("拒绝")) {
+                        decision = Some((a.ticket, false, false));
+                    }
+                });
+            });
+        ui.add_space(6.0);
+    }
+    if let Some((ticket, allow, always)) = decision {
+        s.assistant_decide(ticket, allow, always);
+    }
+    let mut choice: Option<(u64, Option<crate::acp::PermOption>)> = None;
+    for perm in &s.assistant.permissions {
+        Frame::new()
+            .fill(p.surface)
+            .stroke(Stroke::new(1.0, p.border_strong))
+            .corner_radius(theme::R_BOX)
+            .inner_margin(Margin::same(12))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new(tr("助手请求权限")).font(theme::bold(13.5)));
+                if !perm.title.is_empty() {
+                    ui.add(egui::Label::new(RichText::new(&perm.title).monospace()).wrap());
+                }
+                ui.horizontal_wrapped(|ui| {
+                    for o in &perm.options {
+                        if widgets::button(ui, &o.name) {
+                            choice = Some((perm.ticket, Some(o.clone())));
+                        }
+                    }
+                    if widgets::button(ui, tr("取消")) {
+                        choice = Some((perm.ticket, None));
+                    }
+                });
+            });
+        ui.add_space(6.0);
+    }
+    if let Some((ticket, option)) = choice {
+        s.assistant_permission(ticket, option);
+    }
+}
+
+fn transcript(s: &mut Session, ui: &mut Ui) {
+    let p = palette(ui);
+    if s.assistant.items.is_empty() {
+        ui.add_space(8.0);
+        widgets::muted(
+            ui,
+            tr("助手在本机运行，命令和文件操作都发生在当前服务器上。修改服务器的操作会先请你确认。"),
+        );
+        return;
+    }
+    egui::ScrollArea::vertical()
+        .auto_shrink(false)
+        .stick_to_bottom(true)
+        .show(ui, |ui| {
+            ui.set_max_width(ui.available_width() - 12.0);
+            for item in &s.assistant.items {
+                match item {
+                    Item::User(text) => {
+                        Frame::new()
+                            .fill(p.tint)
+                            .corner_radius(theme::R_BOX)
+                            .inner_margin(Margin::same(10))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.add(egui::Label::new(text).wrap().selectable(true));
+                            });
+                    }
+                    Item::Agent(text) => super::markdown::show(ui, text),
+                    Item::Thought(text) => {
+                        ui.add(
+                            egui::Label::new(RichText::new(text).italics().color(p.muted)).wrap(),
+                        );
+                    }
+                    Item::Tool {
+                        title,
+                        status,
+                        kind,
+                        ..
+                    } => {
+                        ui.horizontal(|ui| {
+                            let tone = match status.as_str() {
+                                "completed" => Tone::Ok,
+                                "failed" => Tone::Bad,
+                                "in_progress" => Tone::Warn,
+                                _ => Tone::Idle,
+                            };
+                            widgets::chip(ui, tone, tool_status(status));
+                            let label = if title.is_empty() { kind } else { title };
+                            ui.add(egui::Label::new(RichText::new(label).monospace()).truncate());
+                        });
+                    }
+                    Item::Plan(entries) => {
+                        for (content, status) in entries {
+                            let mark = match status.as_str() {
+                                "completed" => "✓",
+                                "in_progress" => "▸",
+                                _ => "·",
+                            };
+                            widgets::muted(ui, format!("{mark} {content}"));
+                        }
+                    }
+                    Item::Operation { summary, outcome } => {
+                        ui.horizontal(|ui| {
+                            let (tone, text) = if outcome.is_empty() {
+                                (Tone::Warn, tr("执行中").to_string())
+                            } else if outcome == tr("完成") {
+                                (Tone::Ok, outcome.clone())
+                            } else {
+                                (Tone::Bad, outcome.clone())
+                            };
+                            widgets::chip(ui, tone, text);
+                            ui.add(
+                                egui::Label::new(RichText::new(format!("$ {summary}")).monospace())
+                                    .truncate(),
+                            )
+                            .on_hover_text(summary);
+                        });
+                    }
+                    Item::Note(text) => {
+                        ui.add(egui::Label::new(RichText::new(text).color(p.bad)).wrap());
+                    }
+                }
+                ui.add_space(6.0);
+            }
+        });
+}
+
+fn tool_status(status: &str) -> &'static str {
+    match status {
+        "completed" => tr("完成"),
+        "failed" => tr("失败"),
+        "in_progress" => tr("执行中"),
+        _ => tr("等待"),
+    }
+}
+
+/// agent 要求登录：列出它提供的登录方式，运行时显示输出
+fn auth_card(s: &mut Session, ui: &mut Ui) {
+    let p = palette(ui);
+    let Some(auth) = &s.assistant.auth else {
+        return;
+    };
+    let name = s
+        .assistant
+        .current()
+        .map_or_else(String::new, |a| a.name.clone());
+    let (mut login, mut dismiss) = (None, false);
+    Frame::new()
+        .fill(p.surface)
+        .stroke(Stroke::new(1.5, p.warn))
+        .corner_radius(theme::R_BOX)
+        .inner_margin(Margin::same(12))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(tr("需要登录")).font(theme::bold(13.5)));
+            widgets::muted(ui, tf!("{} 需要先登录后才能使用。", name));
+            if auth.running {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    widgets::muted(ui, tr("正在登录…浏览器会打开授权页面，完成后会自动继续。"));
+                });
+                for line in &auth.log {
+                    ui.add(egui::Label::new(RichText::new(line).monospace().color(p.muted)).wrap());
+                }
+            } else {
+                if auth.methods.is_empty() {
+                    widgets::muted(
+                        ui,
+                        tr("这个 agent 没有提供登录方式：请在 agent 的环境变量里设置 API 密钥（如 ANTHROPIC_API_KEY），或先在终端完成登录。"),
+                    );
+                }
+                ui.horizontal_wrapped(|ui| {
+                    for m in &auth.methods {
+                        let response = ui.button(&m.name);
+                        if response.on_hover_text(&m.description).clicked() {
+                            login = Some(m.id.clone());
+                        }
+                    }
+                    if widgets::button(ui, tr("取消")) {
+                        dismiss = true;
+                    }
+                });
+            }
+            if let Some(e) = &auth.error {
+                ui.add(egui::Label::new(RichText::new(e).color(p.bad)).wrap());
+            }
+        });
+    ui.add_space(6.0);
+    if let Some(id) = login {
+        s.assistant_login(&id);
+    }
+    if dismiss {
+        s.assistant.auth = None;
+    }
+}

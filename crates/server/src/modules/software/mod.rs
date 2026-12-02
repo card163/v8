@@ -65,6 +65,11 @@ fn external_locations(s: Software) -> (&'static [&'static str], &'static [&'stat
         ),
         Software::Redis => (&["redis-server"], &["/www/server/redis/src/redis-server"]),
         Software::Docker => (&["docker"], &[]),
+        // snap 或 pip 安装的 certbot 不归包管理器管理
+        Software::Certbot => (
+            &["certbot"],
+            &["/snap/bin/certbot", "/opt/certbot/bin/certbot"],
+        ),
     }
 }
 
@@ -221,6 +226,8 @@ fn unit_names(s: Software, main: Option<&str>) -> Vec<String> {
         Software::Php => &["php-fpm"],
         Software::Redis => &["redis-server", "redis"],
         Software::Docker => &["docker"],
+        // 没有常驻服务，续期由定时器触发（Debian 系 certbot.timer，RHEL 系 EPEL 为 certbot-renew.timer）
+        Software::Certbot => &["certbot.timer", "certbot-renew.timer"],
     };
     let mut list: Vec<String> = Vec::new();
     // Debian 系的单元名带版本号，如 php8.3-fpm
@@ -487,10 +494,32 @@ async fn installed_unit(s: Software) -> Result<String> {
 }
 
 pub async fn control(s: Software, action: ServiceAction) -> Result<String> {
-    system::control_unit(&installed_unit(s).await?, action).await
+    let unit = installed_unit(s).await?;
+    let message = system::control_unit(&unit, action).await?;
+    // 定时器只有启动后才会计时：启用/停用自动续期时同时启动/停止
+    if s == Software::Certbot {
+        match action {
+            ServiceAction::Enable => {
+                system::control_unit(&unit, ServiceAction::Start).await?;
+            }
+            ServiceAction::Disable => {
+                system::control_unit(&unit, ServiceAction::Stop).await?;
+            }
+            _ => {}
+        }
+    }
+    Ok(message)
 }
 
+const CERTBOT_LOG: &str = "/var/log/letsencrypt/letsencrypt.log";
+
 pub async fn logs(s: Software, lines: u32) -> Result<String> {
+    if s == Software::Certbot {
+        // 定时器本身的日志没有意义，续期结果记录在 certbot 自己的日志里
+        let text = std::fs::read_to_string(CERTBOT_LOG)
+            .with_context(|| format!("无法读取 {CERTBOT_LOG}（还没有运行过 certbot？）"))?;
+        return Ok(crate::util::last_lines(&text, lines));
+    }
     let unit = installed_unit(s).await?;
     let n = lines.clamp(1, 5000).to_string();
     let args = ["-u", unit.as_str(), "-n", n.as_str(), "--no-pager"];
@@ -546,6 +575,23 @@ mod tests {
         assert_eq!(
             unit_names(Software::Php, Some("php8.3-fpm"))[0],
             "php8.3-fpm"
+        );
+    }
+
+    #[test]
+    fn certbot_is_a_package_with_a_timer() {
+        let s = snapshot(&["certbot"], &["certbot"]);
+        assert_eq!(s.main(Software::Certbot).unwrap().0, "certbot");
+        assert_eq!(
+            s.targets(Software::Certbot, PackageAction::Remove).unwrap(),
+            ["certbot"]
+        );
+        assert_eq!(unit_names(Software::Certbot, None)[0], "certbot.timer");
+        let s = snapshot(&[], &["certbot"]);
+        assert_eq!(
+            s.targets(Software::Certbot, PackageAction::Install)
+                .unwrap(),
+            ["certbot"]
         );
     }
 

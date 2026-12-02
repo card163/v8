@@ -82,14 +82,19 @@ fn describe_plan(software: Software, action: PackageAction, plan: &SoftwarePlan)
         }
     }
     let note = match action {
+        PackageAction::Remove if software == Software::Certbot => {
+            tr("已签发的证书和续期配置保留，但不再自动续期。")
+        }
         PackageAction::Remove => tr("数据和配置文件保留。依赖它的网站和应用将不可用。"),
         PackageAction::Upgrade => match software {
+            Software::Certbot => tr("升级不影响已签发的证书。"),
             Software::Mysql | Software::Mariadb => {
                 tr("升级时数据库会重启，请先备份并避开业务高峰。")
             }
             Software::Docker => tr("升级时 Docker 会重启，运行中的容器可能中断。"),
             _ => tr("升级时相关服务会重启。"),
         },
+        _ if software == Software::Certbot => tr("安装完成后启用自动续期定时器。"),
         _ => tr("安装完成后启动服务并设为开机启动。"),
     };
     lines.push(note.to_string());
@@ -266,6 +271,13 @@ fn state_cell(ui: &mut Ui, item: &SoftwareStatus, task: Option<&SoftwareTask>) {
             TaskState::Running => (Tone::Warn, tf!("{}中", tr(t.action.label()))),
             _ => (Tone::Idle, tf!("排队{}", tr(t.action.label()))),
         }
+    } else if item.installed && item.software == Software::Certbot {
+        // 没有常驻服务：状态表示自动续期定时器是否在运行
+        match (item.unit.is_some(), item.active) {
+            (true, true) => (Tone::Ok, tr("自动续期").into()),
+            (true, false) => (Tone::Warn, tr("续期未启用").into()),
+            (false, _) => (Tone::Idle, tr("已安装").into()),
+        }
     } else if item.installed {
         match (item.unit.is_some(), item.active) {
             (true, true) => (Tone::Ok, tr("运行中").into()),
@@ -300,7 +312,11 @@ fn boot_cell(s: &mut Session, ui: &mut Ui, item: &SoftwareStatus) {
     if !item.installed || item.unit.is_none() {
         return;
     }
-    let label = tf!("{} 开机启动", item.software.label());
+    let label = if item.software == Software::Certbot {
+        tf!("{} 自动续期", item.software.label())
+    } else {
+        tf!("{} 开机启动", item.software.label())
+    };
     let free = !s.busy(&std::format!("software:{:?}", item.software));
     if widgets::toggle(ui, item.enabled, &label, free) {
         let action = if item.enabled {
@@ -353,7 +369,7 @@ fn actions(
             return;
         }
         ui.menu_button(tr("更多"), |ui| {
-            if !wide && item.unit.is_some() {
+            if !wide && item.unit.is_some() && software != Software::Certbot {
                 service_buttons(s, ui, item);
                 ui.separator();
             }
@@ -386,6 +402,10 @@ fn actions(
 
 fn service_buttons(s: &mut Session, ui: &mut Ui, item: &SoftwareStatus) {
     let software = item.software;
+    // Certbot 只有定时器，启停由“开机启动”开关（自动续期）控制
+    if software == Software::Certbot {
+        return;
+    }
     if item.active {
         if widgets::button(ui, tr("停止")) {
             control(s, software, ServiceAction::Stop);

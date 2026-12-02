@@ -1,4 +1,4 @@
-# OpsPanel — Linux 服务器运维管理
+# V8 — Linux 服务器运维管理
 
 用桌面客户端管理 Linux 服务器上的 Nginx / Caddy、MySQL / MariaDB、Docker、SSL 证书，并提供单机任务调度。服务端与客户端均使用 Rust 开发。
 
@@ -55,7 +55,7 @@ sudo ./opsd-0.1.0-linux-x86_64/install.sh --open-firewall
 
 ### 3. 构建并运行客户端
 
-macOS（生成 `dist/OpsPanel.app`）：
+macOS（生成 `dist/V8.app`）：
 
 ```bash
 scripts/package-macos.sh
@@ -70,6 +70,15 @@ cargo build --release -p ops-client
 `.github/workflows/build.yml` 可在 GitHub Actions 上自动构建所有平台。生成的客户端未做代码签名。
 
 首次连接分两步：填写地址后“获取指纹”，与服务器上 `sudo opsd fingerprint` 的输出核对并信任；再输入账号密码登录。客户端只保存地址、用户名、指纹、外观设置和历史通知，不保存密码。
+
+### AI 助手（ACP）
+
+客户端的“AI 助手”页可以接入支持 [Agent Client Protocol](https://agentclientprotocol.com)（ACP）的编程助手，如 Claude Code、Codex。在 设置 → AI 助手 中注册（名称、可执行文件、解释器、参数、环境变量，预设了常见 agent），之后在“AI 助手”页对话。
+
+- agent 在本机运行；它的终端与文件读写请求会转成对**当前服务器**的操作，经 opsd 以 root 执行。
+- 修改服务器的操作（执行命令、写文件）默认逐条弹出确认，可选“本次会话内都允许”；读取文件不需要确认。所有操作都写入服务器审计日志。
+- 服务器上的命令无法在执行中途终止，超时（5 分钟）后由服务端结束。
+- 不想让服务器接受这类请求时，在 `/etc/opsd/config.toml` 中设置 `allow_exec = false` 并重启 opsd。
 
 ### 界面与操作
 

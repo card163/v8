@@ -26,8 +26,12 @@ pub struct Unit {
 pub async fn find_unit<S: AsRef<str>>(names: &[S]) -> Option<Unit> {
     for candidate in names {
         // 允许传入带或不带后缀的单元名
-        let candidate = candidate.as_ref().trim_end_matches(".service");
-        let service = format!("{candidate}.service");
+        let candidate = candidate.as_ref();
+        let service = if candidate.ends_with(".timer") {
+            candidate.to_string()
+        } else {
+            format!("{}.service", candidate.trim_end_matches(".service"))
+        };
         let args = [
             "show",
             "--property=Id,LoadState,ActiveState,UnitFileState",

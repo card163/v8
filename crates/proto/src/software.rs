@@ -14,10 +14,12 @@ pub enum Software {
     Php,
     Redis,
     Docker,
+    /// Let's Encrypt 证书客户端，没有常驻服务，通过定时器自动续期
+    Certbot,
 }
 
 impl Software {
-    pub const ALL: [Software; 7] = [
+    pub const ALL: [Software; 8] = [
         Software::Nginx,
         Software::Caddy,
         Software::Mysql,
@@ -25,6 +27,7 @@ impl Software {
         Software::Php,
         Software::Redis,
         Software::Docker,
+        Software::Certbot,
     ];
 
     pub fn label(self) -> &'static str {
@@ -36,6 +39,7 @@ impl Software {
             Software::Php => "PHP-FPM",
             Software::Redis => "Redis",
             Software::Docker => "Docker",
+            Software::Certbot => "Certbot",
         }
     }
 }

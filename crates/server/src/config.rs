@@ -15,6 +15,8 @@ pub struct Config {
     pub max_session_hours: u64,
     /// 任务执行记录与日志保留天数
     pub job_retention_days: u32,
+    /// 允许 AI 助手在服务器上执行命令、写文件（等同于 root shell），可关闭
+    pub allow_exec: bool,
     pub tls_cert: PathBuf,
     pub tls_key: PathBuf,
     pub users_file: PathBuf,
@@ -47,6 +49,7 @@ impl Default for Config {
             idle_timeout_mins: 30,
             max_session_hours: 12,
             job_retention_days: 30,
+            allow_exec: true,
             tls_cert: "/etc/opsd/tls/server.crt".into(),
             tls_key: "/etc/opsd/tls/server.key".into(),
             users_file: "/etc/opsd/users.json".into(),

@@ -18,7 +18,7 @@ const ICON: f32 = 26.0;
 /// macOS 隐藏标题栏后，窗口按钮悬浮在导航栏上方
 pub(super) const TOP: i8 = if cfg!(target_os = "macos") { 40 } else { 16 };
 
-pub const PAGES: [(Page, &str, Key, Icon); 8] = [
+pub const PAGES: [(Page, &str, Key, Icon); 9] = [
     (Page::Overview, "概览", Key::Num1, Icon::Overview),
     (Page::Web, "Web 服务", Key::Num2, Icon::Web),
     (Page::Database, "数据库", Key::Num3, Icon::Database),
@@ -27,6 +27,7 @@ pub const PAGES: [(Page, &str, Key, Icon); 8] = [
     (Page::Cron, "任务调度", Key::Num6, Icon::Schedule),
     (Page::Software, "软件管理", Key::Num7, Icon::Software),
     (Page::Files, "文件", Key::Num8, Icon::Folder),
+    (Page::Assistant, "AI 助手", Key::Num9, Icon::Sparkle),
 ];
 
 #[derive(Clone, Copy)]
@@ -118,7 +119,7 @@ fn item(ui: &mut Ui, icon: Icon, label: &str, hint: &str, selected: bool, mark: 
     let hole = if hovered { p.rail_hover } else { p.rail };
     let area = Rect::from_center_size(rect.center(), Vec2::splat(ICON));
     // 铃铛与菜单只有线条样式
-    let filled = selected && !matches!(icon, Icon::Bell | Icon::Menu);
+    let filled = selected && !matches!(icon, Icon::Bell | Icon::Menu | Icon::Sparkle);
     icons::paint(ui.painter(), area, icon, color, hole, filled);
     badge(ui, rect, mark);
     response.on_hover_text(hint)
@@ -149,12 +150,17 @@ fn service_state(s: &Session, page: Page) -> Option<(&'static str, bool)> {
     })
 }
 
-/// 用户名首字母头像，点击进入账户设置
-fn avatar(s: &Session, ui: &mut Ui) -> bool {
+/// 在 `rect` 中绘制账户头像：设置了图片就显示图片，否则是用户名首字母
+pub fn paint_avatar(s: &mut Session, ui: &Ui, rect: Rect) {
     let p = palette(ui);
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(42.0), Sense::click());
-    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, tr("账户")));
     let radius = CornerRadius::same(theme::R_BOX);
+    if let Some(texture) = s.avatar_texture(ui.ctx()) {
+        let sized = egui::load::SizedTexture::new(texture.id(), rect.size());
+        egui::Image::from_texture(sized)
+            .corner_radius(radius)
+            .paint_at(ui, rect);
+        return;
+    }
     ui.painter().rect_filled(rect, radius, p.accent);
     let initial: String = s
         .username
@@ -169,6 +175,14 @@ fn avatar(s: &Session, ui: &mut Ui) -> bool {
         theme::bold(19.0),
         p.on_accent,
     );
+}
+
+/// 账户头像按钮，点击进入账户设置
+fn avatar(s: &mut Session, ui: &mut Ui) -> bool {
+    let p = palette(ui);
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(42.0), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, tr("账户")));
+    paint_avatar(s, ui, rect);
     if s.views.settings.open || response.has_focus() {
         ui.painter().rect_stroke(
             rect.expand(3.0),

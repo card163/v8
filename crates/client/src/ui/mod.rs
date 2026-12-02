@@ -1,3 +1,4 @@
+mod assistant;
 mod certs;
 mod database;
 mod dock;
@@ -8,6 +9,7 @@ mod highlight;
 mod icons;
 pub mod jobs;
 pub mod login;
+mod markdown;
 mod overview;
 pub mod picker;
 pub mod proxy;
@@ -129,6 +131,7 @@ pub fn refresh(s: &mut Session) {
         Page::Cron => jobs::refresh(s),
         Page::Software => software::refresh(s),
         Page::Files => files::refresh(s),
+        Page::Assistant => {}
     }
 }
 
@@ -146,6 +149,7 @@ fn page(app: &mut App, ui: &mut Ui) {
         Page::Cron => jobs::show(s, ui),
         Page::Software => software::show(s, ui),
         Page::Files => files::show(s, ui),
+        Page::Assistant => assistant::show(s, ui),
     }
 }
 

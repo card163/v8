@@ -10,7 +10,7 @@
 无法保存外观设置: {}	無法儲存外觀設定: {}	Could not save appearance: {}	外観設定を保存できません: {}	화면 설정을 저장할 수 없습니다: {}
 无法保存连接记录: {}	無法儲存連線記錄: {}	Could not save connection history: {}	接続履歴を保存できません: {}	연결 기록을 저장할 수 없습니다: {}
 \n未保存或未提交的内容已丢失。	\n未儲存或未提交的內容已遺失。	\nUnsaved or unsubmitted changes were lost.	\n未保存または未送信の内容は失われました。	\n저장하거나 제출하지 않은 내용이 사라졌습니다.
-OpsPanel 运维客户端	OpsPanel 維運用戶端	OpsPanel Client	OpsPanel 運用クライアント	OpsPanel 운영 클라이언트
+V8 运维客户端	V8 維運用戶端	V8 Client	V8 運用クライアント	V8 운영 클라이언트
 请填写服务器地址	請填寫伺服器位址	Enter a server address	サーバーのアドレスを入力してください	서버 주소를 입력하세요
 端口无效	連接埠無效	Invalid port	ポートが不正です	잘못된 포트
 地址格式错误	位址格式錯誤	Invalid address format	アドレスの形式が正しくありません	주소 형식이 잘못되었습니다
@@ -86,7 +86,7 @@ Caddy 自动	Caddy 自動	Caddy automatic	Caddy 自動	Caddy 자동
 请填写网站根目录	請填寫網站根目錄	Enter the web root	Web ルートを入力してください	웹 루트를 입력하세요
 需要同意服务条款	需要同意服務條款	You must accept the terms of service	利用規約への同意が必要です	서비스 약관에 동의해야 합니다
 申请 Let's Encrypt 证书	申請 Let's Encrypt 憑證	Request a Let's Encrypt certificate	Let's Encrypt 証明書を申請	Let's Encrypt 인증서 신청
-域名需已解析到这台服务器，且服务器已安装 certbot。	網域需已解析到這台伺服器，且伺服器已安裝 certbot。	The domain must resolve to this server and certbot must be installed.	ドメインがこのサーバーを指し、certbot がインストールされている必要があります。	도메인이 이 서버를 가리키고 certbot이 설치되어 있어야 합니다.
+域名需已解析到这台服务器，且服务器已安装 certbot（可在软件管理中安装）。	網域需已解析到這台伺服器，且伺服器已安裝 certbot（可在軟體管理中安裝）。	The domain must resolve to this server and certbot must be installed (you can install it under Software).	ドメインがこのサーバーを指し、certbot がインストールされている必要があります（ソフトウェア管理からインストールできます）。	도메인이 이 서버를 가리키고 certbot이 설치되어 있어야 합니다(소프트웨어 관리에서 설치할 수 있습니다).
 域名（多个用空格分隔）	網域（多個用空格分隔）	Domains (space separated)	ドメイン（複数は空白区切り）	도메인(여러 개는 공백으로 구분)
 邮箱	信箱	Email	メール	이메일
 验证方式	驗證方式	Validation method	検証方式	검증 방식
@@ -730,7 +730,7 @@ Web 服务	Web 服務	Web server	Web サーバー	웹 서버
 关闭右侧面板标签	關閉右側面板分頁	Close panel tab	右パネルのタブを閉じる	오른쪽 패널 탭 닫기
 {}W 或 Esc	{}W 或 Esc	{}W or Esc	{}W または Esc	{}W 또는 Esc
 打开设置	開啟設定	Open settings	設定を開く	설정 열기
-关于 OpsPanel	關於 OpsPanel	About OpsPanel	OpsPanel について	OpsPanel 정보
+关于 V8	關於 V8	About V8	V8 について	V8 정보
 客户端版本	用戶端版本	Client version	クライアントのバージョン	클라이언트 버전
 通信协议版本	通訊協定版本	Protocol version	プロトコルバージョン	프로토콜 버전
 服务端版本	伺服端版本	Server version	サーバーのバージョン	서버 버전
@@ -967,3 +967,120 @@ Caddy 会为公网域名自动申请并续期证书。	Caddy 會為公開網域�
 本机代理	本機代理	This computer	このコンピューターのプロキシ	이 컴퓨터의 프록시
 连接服务器时通过代理转发。代理只转发加密数据，看不到账号与密码，也无法冒充服务器。	連線伺服器時透過代理轉送。代理只轉送加密資料，看不到帳號與密碼，也無法冒充伺服器。	Connections to the server are relayed through the proxy. It only carries encrypted data, so it can't see your account or password, or impersonate the server.	サーバーへの接続はプロキシ経由になります。プロキシは暗号化されたデータを中継するだけで、アカウントやパスワードを見ることも、サーバーになりすますこともできません。	서버에 연결할 때 프록시를 거칩니다. 프록시는 암호화된 데이터만 전달하므로 계정과 비밀번호를 볼 수 없고 서버를 가장할 수도 없습니다.
 代理密码以明文保存在本机配置目录，仅当前用户可读。	代理密碼以明文儲存在本機設定目錄，僅目前使用者可讀取。	The proxy password is stored in plain text in this computer's config folder, readable only by your user.	プロキシのパスワードは、このコンピューターの設定フォルダーに平文で保存され、現在のユーザーだけが読み取れます。	프록시 비밀번호는 이 컴퓨터의 설정 폴더에 평문으로 저장되며 현재 사용자만 읽을 수 있습니다.
+已签发的证书和续期配置保留，但不再自动续期。	已簽發的憑證和續期設定保留，但不再自動續期。	Issued certificates and renewal settings are kept, but they will no longer renew automatically.	発行済みの証明書と更新設定は保持されますが、自動更新されなくなります。	발급된 인증서와 갱신 설정은 유지되지만 더 이상 자동으로 갱신되지 않습니다.
+升级不影响已签发的证书。	升級不影響已簽發的憑證。	Upgrading does not affect issued certificates.	更新しても発行済みの証明書には影響しません。	업그레이드해도 발급된 인증서에는 영향이 없습니다.
+安装完成后启用自动续期定时器。	安裝完成後啟用自動續期計時器。	The automatic renewal timer is enabled after installing.	インストール後に自動更新タイマーを有効にします。	설치 후 자동 갱신 타이머를 활성화합니다.
+自动续期	自動續期	Auto-renew	自動更新	자동 갱신
+续期未启用	續期未啟用	Renewal off	更新無効	갱신 꺼짐
+{} 自动续期	{} 自動續期	{} auto-renewal	{} の自動更新	{} 자동 갱신
+在文件管理中打开 {}	在檔案管理中開啟 {}	Open {} in Files	{} をファイルで開く	{} 파일 관리에서 열기
+在文件管理中打开	在檔案管理中開啟	Open in Files	ファイルで開く	파일 관리에서 열기
+请粘贴密钥和证书内容	請貼上金鑰和憑證內容	Paste the key and certificate	秘密鍵と証明書を貼り付けてください	키와 인증서 내용을 붙여넣으세요
+选择已有证书	選擇現有憑證	Use an existing certificate	既存の証明書を選択	기존 인증서 선택
+粘贴自备证书	貼上自備憑證	Paste your own certificate	証明書を貼り付け	인증서 붙여넣기
+密钥(KEY)	金鑰(KEY)	Private key (KEY)	秘密鍵 (KEY)	개인 키(KEY)
+证书(PEM格式)	憑證(PEM格式)	Certificate (PEM)	証明書 (PEM)	인증서(PEM)
+粘贴 *.key 与 *.pem 的内容后保存。保存时会校验证书与私钥是否匹配。	貼上 *.key 與 *.pem 的內容後儲存。儲存時會檢查憑證與金鑰是否相符。	Paste the contents of the *.key and *.pem files, then save. The certificate and key are checked for a match.	*.key と *.pem の内容を貼り付けて保存します。保存時に証明書と秘密鍵の一致を確認します。	*.key와 *.pem 내용을 붙여넣고 저장하세요. 저장할 때 인증서와 키가 일치하는지 확인합니다.
+PEM 格式证书 = 域名证书 + 中间证书（root_bundle），按此顺序拼接；浏览器提示证书链不完整时请检查。	PEM 格式憑證 = 網域憑證 + 中繼憑證（root_bundle），依此順序串接；瀏覽器提示憑證鏈不完整時請檢查。	PEM certificate = domain certificate + intermediate certificates (root_bundle), concatenated in that order. Check this if the browser reports an incomplete chain.	PEM 形式の証明書 = ドメイン証明書 + 中間証明書 (root_bundle) をこの順に連結します。チェーン不完全と表示される場合は確認してください。	PEM 인증서 = 도메인 인증서 + 중간 인증서(root_bundle)를 이 순서로 이어 붙입니다. 브라우저에서 체인이 불완전하다고 표시되면 확인하세요.
+证书保存为本站专用，之后重新粘贴会替换它。	憑證儲存為本站專用，之後重新貼上會取代它。	The certificate is stored for this site only; pasting again replaces it.	証明書はこのサイト専用に保存され、再度貼り付けると置き換えられます。	인증서는 이 사이트 전용으로 저장되며 다시 붙여넣으면 교체됩니다.
+连接服务器	連線伺服器	Connect to a server	サーバーに接続	서버에 연결
+＋ 新建服务器	＋ 新增伺服器	+ New server	＋ 新しいサーバー	+ 새 서버
+还没有保存的服务器。连接成功后会出现在这里。	還沒有儲存的伺服器。連線成功後會出現在這裡。	No saved servers yet. They appear here after you connect.	保存済みのサーバーはまだありません。接続に成功するとここに表示されます。	저장된 서버가 없습니다. 연결에 성공하면 여기에 표시됩니다.
+3. 标签（可选）	3. 標籤（選填）	3. Label (optional)	3. ラベル（任意）	3. 라벨(선택)
+例如：官网	例如：官網	For example: website	例：公式サイト	예: 웹사이트
+分组	分組	Group	グループ	그룹
+颜色	顏色	Color	色	색상
+从列表移除此服务器	從列表移除此伺服器	Remove this server from the list	このサーバーを一覧から削除	목록에서 이 서버 제거
+无法识别图片格式	無法辨識圖片格式	Unrecognized image format	画像形式を認識できません	이미지 형식을 인식할 수 없습니다
+图片太小，至少需要 16×16 像素	圖片太小，至少需要 16×16 像素	The image is too small (at least 16×16 pixels)	画像が小さすぎます（16×16 ピクセル以上）	이미지가 너무 작습니다(최소 16×16 픽셀)
+图片文件过大，最大 30 MB	圖片檔案過大，最大 30 MB	The image file is too large (30 MB max)	画像ファイルが大きすぎます（最大 30 MB）	이미지 파일이 너무 큽니다(최대 30MB)
+无法读取图片文件	無法讀取圖片檔案	Cannot read the image file	画像ファイルを読み込めません	이미지 파일을 읽을 수 없습니다
+无法保存头像	無法儲存頭像	Cannot save the avatar	アバターを保存できません	아바타를 저장할 수 없습니다
+头像已更新	頭像已更新	Avatar updated	アバターを更新しました	아바타를 업데이트했습니다
+头像	頭像	Avatar	アバター	아바타
+选择图片后自动居中裁成正方形，仅保存在本机。	選擇圖片後自動置中裁成正方形，僅儲存在本機。	The image is center-cropped to a square automatically and stored on this computer only.	選択した画像は中央で正方形に切り抜かれ、このコンピューターにのみ保存されます。	선택한 이미지는 가운데를 기준으로 정사각형으로 잘라 이 컴퓨터에만 저장합니다.
+选择图片…	選擇圖片…	Choose image…	画像を選択…	이미지 선택…
+无法启动 {}	無法啟動 {}	Cannot start {}	{} を起動できません	{}을(를) 시작할 수 없습니다
+（退出码 {}）	（結束碼 {}）	 (exit code {})	（終了コード {}）	(종료 코드 {})
+请填写名称	請填寫名稱	Enter a name	名前を入力してください	이름을 입력하세요
+请填写可执行文件	請填寫可執行檔	Enter the executable	実行ファイルを入力してください	실행 파일을 입력하세요
+环境变量名称无效	環境變數名稱無效	Invalid environment variable name	環境変数名が無効です	환경 변수 이름이 올바르지 않습니다
+请先在设置中添加 AI 助手	請先在設定中新增 AI 助手	Add an AI assistant in Settings first	先に設定で AI アシスタントを追加してください	먼저 설정에서 AI 어시스턴트를 추가하세요
+操作已取消	操作已取消	The operation was cancelled	操作はキャンセルされました	작업이 취소되었습니다
+已拒绝	已拒絕	Denied	拒否しました	거부됨
+用户拒绝了这次操作	使用者拒絕了這次操作	The user denied this operation	ユーザーがこの操作を拒否しました	사용자가 이 작업을 거부했습니다
+服务器不支持或已关闭命令执行	伺服器不支援或已關閉命令執行	The server does not support command execution or it is turned off	サーバーがコマンド実行に対応していないか、無効になっています	서버가 명령 실행을 지원하지 않거나 꺼져 있습니다
+退出码	結束碼	Exit code	終了コード	종료 코드
+AI 助手已退出	AI 助手已結束	The AI assistant exited	AI アシスタントが終了しました	AI 어시스턴트가 종료되었습니다
+AI 助手	AI 助手	AI Assistant	AI アシスタント	AI 어시스턴트
+新对话	新對話	New chat	新しいチャット	새 대화
+还没有 AI 助手	還沒有 AI 助手	No AI assistant yet	AI アシスタントがまだありません	AI 어시스턴트가 없습니다
+添加 Agent	新增 Agent	Add agent	Agent を追加	Agent 추가
+启动中	啟動中	Starting	起動中	시작 중
+就绪	就緒	Ready	待機中	준비됨
+处理中	處理中	Working	処理中	처리 중
+发送	傳送	Send	送信	보내기
+Cmd/Ctrl + Enter 发送	Cmd/Ctrl + Enter 傳送	Cmd/Ctrl + Enter to send	Cmd/Ctrl + Enter で送信	Cmd/Ctrl + Enter로 보내기
+允许	允許	Allow	許可	허용
+拒绝	拒絕	Deny	拒否	거부
+添加	新增	Add	追加	추가
+自定义…	自訂…	Custom…	カスタム…	사용자 지정…
+可执行文件	可執行檔	Executable	実行ファイル	실행 파일
+选择文件…	選擇檔案…	Choose file…	ファイルを選択…	파일 선택…
+参数	參數	Arguments	引数	인자
+没有参数	沒有參數	No arguments	引数なし	인자 없음
+环境变量	環境變數	Environment variables	環境変数	환경 변수
+没有环境变量	沒有環境變數	No environment variables	環境変数なし	환경 변수 없음
+删除 Agent	刪除 Agent	Delete agent	Agent を削除	Agent 삭제
+还没有注册任何 agent。	還沒有註冊任何 agent。	No agents registered yet.	agent がまだ登録されていません。	등록된 agent가 없습니다.
+解释器（可选）	直譯器（選填）	Interpreter (optional)	インタープリター（任意）	인터프리터(선택)
+＋ 添加参数	＋ 新增參數	+ Add argument	＋ 引数を追加	+ 인자 추가
+＋ 添加变量	＋ 新增變數	+ Add variable	＋ 変数を追加	+ 변수 추가
+本次会话内都允许	本次對話內都允許	Allow for this session	このセッション中は常に許可	이번 세션에서는 모두 허용
+助手请求权限	助手請求權限	The assistant requests permission	アシスタントが許可を求めています	어시스턴트가 권한을 요청합니다
+AI 请求在服务器上执行	AI 請求在伺服器上執行	The AI wants to run this on the server	AI がサーバーで次を実行しようとしています	AI가 서버에서 다음을 실행하려고 합니다
+注册一个支持 ACP 的 agent（如 Claude Code、Codex）后，就可以让它帮你排查和处理这台服务器。	註冊一個支援 ACP 的 agent（如 Claude Code、Codex）後，就可以讓它幫你排查和處理這台伺服器。	Register an ACP-compatible agent (such as Claude Code or Codex) and let it help you troubleshoot and manage this server.	ACP 対応の agent（Claude Code、Codex など）を登録すると、このサーバーの調査や作業を任せられます。	ACP를 지원하는 agent(Claude Code, Codex 등)를 등록하면 이 서버의 점검과 작업을 맡길 수 있습니다.
+这台服务器没有开启命令执行（旧版本，或配置了 allow_exec = false），助手无法操作服务器。	這台伺服器沒有開啟命令執行（舊版本，或設定了 allow_exec = false），助手無法操作伺服器。	Command execution is not available on this server (old version, or allow_exec = false), so the assistant cannot operate it.	このサーバーではコマンド実行が使えません（古いバージョン、または allow_exec = false）。アシスタントは操作できません。	이 서버에서는 명령 실행을 사용할 수 없습니다(구버전이거나 allow_exec = false). 어시스턴트가 서버를 조작할 수 없습니다.
+描述要做的事，例如：检查 Nginx 为什么启动失败	描述要做的事，例如：檢查 Nginx 為什麼啟動失敗	Describe the task, for example: find out why Nginx fails to start	やりたいことを入力（例：Nginx が起動しない原因を調べる）	할 일을 입력하세요(예: Nginx가 시작되지 않는 이유 확인)
+助手在本机运行，命令和文件操作都发生在当前服务器上。修改服务器的操作会先请你确认。	助手在本機執行，命令和檔案操作都發生在目前的伺服器上。修改伺服器的操作會先請你確認。	The assistant runs on this computer; its commands and file operations take place on the current server. Anything that changes the server asks for your confirmation first.	アシスタントはこのコンピューターで動作し、コマンドとファイル操作は現在のサーバー上で行われます。サーバーを変更する操作は事前に確認を求めます。	어시스턴트는 이 컴퓨터에서 실행되며 명령과 파일 작업은 현재 서버에서 이루어집니다. 서버를 변경하는 작업은 먼저 확인을 요청합니다.
+注册支持 Agent Client Protocol（ACP）的编程助手，如 Claude Code、Codex。助手在本机运行，通过 V8 操作当前服务器；修改服务器的操作会先请你确认。	註冊支援 Agent Client Protocol（ACP）的程式助手，如 Claude Code、Codex。助手在本機執行，透過 V8 操作目前的伺服器；修改伺服器的操作會先請你確認。	Register coding agents that support the Agent Client Protocol (ACP), such as Claude Code or Codex. They run on this computer and operate the current server through V8; changes to the server ask for your confirmation first.	Agent Client Protocol（ACP）に対応したコーディングアシスタント（Claude Code、Codex など）を登録します。アシスタントはこのコンピューターで動作し、V8 経由で現在のサーバーを操作します。サーバーを変更する操作は事前に確認します。	Agent Client Protocol(ACP)를 지원하는 코딩 어시스턴트(Claude Code, Codex 등)를 등록합니다. 어시스턴트는 이 컴퓨터에서 실행되며 V8을 통해 현재 서버를 조작합니다. 서버를 변경하는 작업은 먼저 확인을 요청합니다.
+预设通过 npx 启动，需要本机已安装 Node.js；首次启动会下载适配器，并且 agent 自身需要先完成登录。可以在添加后修改。	預設透過 npx 啟動，需要本機已安裝 Node.js；首次啟動會下載轉接器，且 agent 本身需要先完成登入。可以在新增後修改。	Presets start through npx and need Node.js on this computer. The adapter is downloaded on first start, and the agent itself must be signed in first. You can edit them after adding.	プリセットは npx で起動するため Node.js が必要です。初回起動時にアダプターをダウンロードし、agent 自体のログインも事前に必要です。追加後に編集できます。	프리셋은 npx로 시작하므로 Node.js가 필요합니다. 처음 시작할 때 어댑터를 내려받으며 agent 자체의 로그인이 먼저 필요합니다. 추가한 뒤 수정할 수 있습니다.
+可执行文件是脚本时填写。解释器会以它为参数运行。	可執行檔是腳本時填寫。直譯器會以它為參數執行。	Set this when the executable is a script. The interpreter runs the executable as its argument.	実行ファイルがスクリプトの場合に指定します。インタープリターがそれを引数として実行します。	실행 파일이 스크립트일 때 입력합니다. 인터프리터가 실행 파일을 인자로 실행합니다.
+环境变量（例如 API 密钥）以明文保存在本机配置目录，仅当前用户可读。	環境變數（例如 API 金鑰）以明文儲存在本機設定目錄，僅目前使用者可讀。	Environment variables (such as API keys) are stored in plain text in the local config folder, readable only by the current user.	環境変数（API キーなど）は平文でローカルの設定フォルダーに保存され、現在のユーザーのみ読み取れます。	환경 변수(API 키 등)는 로컬 설정 폴더에 평문으로 저장되며 현재 사용자만 읽을 수 있습니다.
+一键配置	一鍵設定	One-click setup	ワンクリック設定	원클릭 설정
+重新配置	重新設定	Set up again	再設定	다시 설정
+正在安装…	正在安裝…	Installing…	インストール中…	설치 중…
+已配置	已設定	Configured	設定済み	설정됨
+自动检测本机环境并完成配置：找到适配器就直接使用，否则安装到 V8 的私有目录。	自動偵測本機環境並完成設定：找到轉接器就直接使用，否則安裝到 V8 的私有目錄。	Detects this computer's setup automatically: an existing adapter is used as is, otherwise it is installed into V8's private folder.	このコンピューターの環境を自動検出して設定します。アダプターが見つかればそのまま使い、なければ V8 専用フォルダーにインストールします。	이 컴퓨터의 환경을 자동으로 감지해 설정합니다. 어댑터가 있으면 그대로 사용하고, 없으면 V8 전용 폴더에 설치합니다.
+适配器：{}	轉接器：{}	Adapter: {}	アダプター：{}	어댑터: {}
+将通过 npm 安装 {}	將透過 npm 安裝 {}	Will install {} with npm	npm で {} をインストールします	npm으로 {}을(를) 설치합니다
+需要先安装 Node.js（npm）	需要先安裝 Node.js（npm）	Install Node.js (npm) first	先に Node.js（npm）をインストールしてください	먼저 Node.js(npm)를 설치하세요
+已检测到 {}：{}	已偵測到 {}：{}	Found {}: {}	{} を検出しました：{}	{} 감지됨: {}
+未找到 {} 命令行程序	未找到 {} 命令列程式	The {} command was not found	{} コマンドが見つかりません	{} 명령을 찾을 수 없습니다
+已检测到登录信息	已偵測到登入資訊	Sign-in information found	ログイン情報を検出しました	로그인 정보가 감지되었습니다
+未检测到登录信息，首次使用前请在终端运行 {} 登录	未偵測到登入資訊，首次使用前請在終端機執行 {} 登入	No sign-in information found. Run {} in a terminal to sign in before first use.	ログイン情報が見つかりません。初回利用前にターミナルで {} を実行してログインしてください。	로그인 정보를 찾을 수 없습니다. 처음 사용하기 전에 터미널에서 {}을(를) 실행해 로그인하세요.
+{} 已配置	{} 已設定	{} configured	{} を設定しました	{} 설정됨
+已注册的 Agent	已註冊的 Agent	Registered agents	登録済みの Agent	등록된 Agent
+用于其他支持 ACP 的 agent；添加后可以修改。	用於其他支援 ACP 的 agent；新增後可以修改。	For other ACP-compatible agents. You can edit them after adding.	ACP 対応のその他の agent 用です。追加後に編集できます。	ACP를 지원하는 다른 agent용입니다. 추가한 뒤 수정할 수 있습니다.
+npm 安装失败：{}	npm 安裝失敗：{}	npm install failed: {}	npm のインストールに失敗しました：{}	npm 설치 실패: {}
+未找到 npm，请先安装 Node.js	未找到 npm，請先安裝 Node.js	npm was not found. Install Node.js first.	npm が見つかりません。先に Node.js をインストールしてください。	npm을 찾을 수 없습니다. 먼저 Node.js를 설치하세요.
+无法运行 npm	無法執行 npm	Cannot run npm	npm を実行できません	npm을 실행할 수 없습니다
+安装超时	安裝逾時	The installation timed out	インストールがタイムアウトしました	설치 시간이 초과되었습니다
+安装完成但没有找到 {}	安裝完成但沒有找到 {}	Installed, but {} was not found	インストールしましたが {} が見つかりません	설치했지만 {}을(를) 찾을 수 없습니다
+需要登录	需要登入	Sign-in required	ログインが必要です	로그인이 필요합니다
+{} 需要先登录后才能使用。	{} 需要先登入後才能使用。	{} requires you to sign in first.	{} を使うには先にログインが必要です。	{}을(를) 사용하려면 먼저 로그인해야 합니다.
+正在登录…浏览器会打开授权页面，完成后会自动继续。	正在登入…瀏覽器會開啟授權頁面，完成後會自動繼續。	Signing in… a browser page opens for authorization; the chat continues automatically afterwards.	ログイン中…ブラウザーで認可ページが開きます。完了すると自動的に続行します。	로그인 중… 브라우저에서 인증 페이지가 열리며 완료되면 자동으로 계속됩니다.
+这个 agent 没有提供登录方式：请在 agent 的环境变量里设置 API 密钥（如 ANTHROPIC_API_KEY），或先在终端完成登录。	這個 agent 沒有提供登入方式：請在 agent 的環境變數裡設定 API 金鑰（如 ANTHROPIC_API_KEY），或先在終端機完成登入。	This agent offers no sign-in method: set an API key in its environment variables (such as ANTHROPIC_API_KEY), or sign in from a terminal first.	この agent はログイン方法を提供していません。環境変数に API キー（ANTHROPIC_API_KEY など）を設定するか、先にターミナルでログインしてください。	이 agent는 로그인 방법을 제공하지 않습니다. 환경 변수에 API 키(예: ANTHROPIC_API_KEY)를 설정하거나 먼저 터미널에서 로그인하세요.
+登录命令失败{}	登入指令失敗{}	The sign-in command failed{}	ログインコマンドが失敗しました{}	로그인 명령이 실패했습니다{}
+给 AI 助手发消息，输入 / 查看命令	給 AI 助手傳訊息，輸入 / 查看指令	Message the AI assistant, type / for commands	AI アシスタントにメッセージ（/ でコマンド表示）	AI 어시스턴트에게 메시지 보내기(/ 로 명령 보기)
+添加图片…	新增圖片…	Add image…	画像を追加…	이미지 추가…
+添加图片或新对话	新增圖片或新對話	Add an image or start a new chat	画像の追加・新しいチャット	이미지 추가 또는 새 대화
+停止（Esc）	停止（Esc）	Stop (Esc)	停止（Esc）	중지(Esc)
+发送（Enter）	傳送（Enter）	Send (Enter)	送信（Enter）	보내기(Enter)
+正在启动…	正在啟動…	Starting…	起動中…	시작 중…
+发送第一条消息时启动助手	傳送第一則訊息時啟動助手	The assistant starts when you send the first message	最初のメッセージを送ると起動します	첫 메시지를 보낼 때 어시스턴트가 시작됩니다
+权限模式	權限模式	Permission mode	権限モード	권한 모드
+上下文已用 {}%（{} / {} tokens）	上下文已用 {}%（{} / {} tokens）	Context used: {}% ({} / {} tokens)	コンテキスト使用量 {}%（{} / {} トークン）	컨텍스트 사용량 {}%({} / {} 토큰)
+只支持 png、jpg、gif、webp 图片	只支援 png、jpg、gif、webp 圖片	Only png, jpg, gif and webp images are supported	png、jpg、gif、webp 画像のみ対応しています	png, jpg, gif, webp 이미지만 지원합니다
+图片不能超过 5 MB	圖片不能超過 5 MB	Images must be 5 MB or smaller	画像は 5 MB 以下にしてください	이미지는 5MB를 넘을 수 없습니다
+Tab 采用建议	Tab 採用建議	Tab to use suggestion	Tab で提案を使用	Tab으로 제안 사용

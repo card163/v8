@@ -107,6 +107,12 @@ pub enum SiteChange {
     },
     /// `None` 关闭 HTTPS
     Ssl(Option<SslSetting>),
+    /// 粘贴自备证书：服务端校验后保存为本站专用证书并启用 HTTPS
+    SslCustom {
+        cert_pem: String,
+        key_pem: String,
+        force_https: bool,
+    },
     Php(Option<String>),
     Proxy(Option<String>),
     /// 伪静态：`location /` 的 try_files 参数
@@ -124,7 +130,7 @@ impl SiteChange {
         match self {
             SiteChange::Domains(_) => "域名",
             SiteChange::Directory { .. } => "网站目录",
-            SiteChange::Ssl(_) => "SSL",
+            SiteChange::Ssl(_) | SiteChange::SslCustom { .. } => "SSL",
             SiteChange::Php(_) => "PHP",
             SiteChange::Proxy(_) => "反向代理",
             SiteChange::Rewrite(_) => "伪静态",

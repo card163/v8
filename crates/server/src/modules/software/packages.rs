@@ -57,6 +57,7 @@ pub fn server_packages(m: Manager, s: Software) -> &'static [&'static str] {
         Software::Redis => &["redis"],
         Software::Docker if apt => &["docker-ce", "docker.io"],
         Software::Docker => &["docker-ce", "docker", "moby-engine", "moby"],
+        Software::Certbot => &["certbot"],
     }
 }
 

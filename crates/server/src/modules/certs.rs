@@ -154,7 +154,8 @@ pub fn self_signed(ctx: &Context, name: &str, domains: &[String], days: u32) -> 
     store(ctx, name, &cert.pem(), &key.serialize_pem())
 }
 
-pub fn upload(ctx: &Context, name: &str, cert_pem: &str, key_pem: &str) -> Result<String> {
+/// 校验证书链与私钥格式正确且互相匹配
+fn validate(cert_pem: &str, key_pem: &str) -> Result<()> {
     let certs: Vec<CertificateDer<'static>> = CertificateDer::pem_slice_iter(cert_pem.as_bytes())
         .collect::<std::result::Result<_, _>>()
         .context("证书格式错误")?;
@@ -165,7 +166,32 @@ pub fn upload(ctx: &Context, name: &str, cert_pem: &str, key_pem: &str) -> Resul
     let provider = rustls::crypto::ring::default_provider();
     rustls::sign::CertifiedKey::from_der(certs, key, &provider)
         .context("证书与私钥不匹配或算法不受支持")?;
+    Ok(())
+}
+
+pub fn upload(ctx: &Context, name: &str, cert_pem: &str, key_pem: &str) -> Result<String> {
+    validate(cert_pem, key_pem)?;
     store(ctx, name, cert_pem, key_pem)
+}
+
+/// 保存某个站点专用的自备证书，已有同名证书会被替换。返回 (证书路径, 私钥路径)。
+pub fn save_site_cert(
+    ctx: &Context,
+    name: &str,
+    cert_pem: &str,
+    key_pem: &str,
+) -> Result<(String, String)> {
+    util::check_name("证书名称", name, "_.-", 64)?;
+    validate(cert_pem, key_pem)?;
+    let dir = ctx.paths.cert_dir.join(name);
+    util::ensure_dir(&dir, 0o755)?;
+    let (cert, key) = (dir.join("fullchain.pem"), dir.join("privkey.pem"));
+    util::write_atomic(&key, key_pem.as_bytes(), 0o600)?;
+    util::write_atomic(&cert, cert_pem.as_bytes(), 0o644)?;
+    Ok((
+        cert.to_string_lossy().into_owned(),
+        key.to_string_lossy().into_owned(),
+    ))
 }
 
 fn referenced_by(dir: &Path, needle: &str, depth: u32) -> Option<PathBuf> {
@@ -267,7 +293,7 @@ fn issue_args(
 
 fn certbot_installed() -> Result<()> {
     if exec::which("certbot").is_none() {
-        bail!("服务器未安装 certbot，请先通过系统包管理器安装（apt/dnf/yum install certbot）");
+        bail!("服务器未安装 certbot，请先在“软件管理”中安装 Certbot");
     }
     Ok(())
 }
@@ -327,6 +353,27 @@ mod tests {
         fs::write(&conf, format!("ssl_certificate {};", all[0].cert_path)).unwrap();
         assert!(delete(&ctx, "demo", CertSource::Local).await.is_err());
         delete(&ctx, "copy", CertSource::Local).await.unwrap();
+        fs::remove_dir_all(tmp).unwrap();
+    }
+
+    #[test]
+    fn site_certificate_is_validated_and_replaced() {
+        let tmp = std::env::temp_dir().join(format!("opsd-site-{}", util::random_hex(6).unwrap()));
+        let ctx = Context::new(Paths {
+            cert_dir: tmp.join("certs"),
+            ..Paths::default()
+        });
+        let domains = vec!["a.test".to_string()];
+        self_signed(&ctx, "src", &domains, 30).unwrap();
+        let cert = fs::read_to_string(ctx.paths.cert_dir.join("src/fullchain.pem")).unwrap();
+        let key = fs::read_to_string(ctx.paths.cert_dir.join("src/privkey.pem")).unwrap();
+        let other = rcgen::KeyPair::generate().unwrap().serialize_pem();
+        assert!(save_site_cert(&ctx, "site-a", &cert, &other).is_err());
+        assert!(!ctx.paths.cert_dir.join("site-a").exists());
+        let (c, k) = save_site_cert(&ctx, "site-a", &cert, &key).unwrap();
+        assert!(c.ends_with("site-a/fullchain.pem") && k.ends_with("site-a/privkey.pem"));
+        // 再次保存会替换
+        save_site_cert(&ctx, "site-a", &cert, &key).unwrap();
         fs::remove_dir_all(tmp).unwrap();
     }
 

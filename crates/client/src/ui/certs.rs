@@ -238,7 +238,10 @@ pub fn issue(s: &mut Session, ui: &mut Ui, f: &mut IssueForm) -> bool {
         error: s.pane_error.as_deref(),
     };
     let result = widgets::dialog(ui, spec, |ui| {
-        widgets::muted(ui, tr("域名需已解析到这台服务器，且服务器已安装 certbot。"));
+        widgets::muted(
+            ui,
+            tr("域名需已解析到这台服务器，且服务器已安装 certbot（可在软件管理中安装）。"),
+        );
         widgets::field(
             ui,
             tr("域名（多个用空格分隔）"),

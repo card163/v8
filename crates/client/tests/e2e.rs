@@ -257,3 +257,47 @@ async fn connects_through_proxy() {
     let _client = client.expect("经代理登录失败");
     assert_eq!(tunnels.load(Ordering::SeqCst), 1);
 }
+
+#[tokio::test]
+async fn assistant_can_run_commands_unless_disabled() {
+    let server = start(|_| {}).await;
+    let (client, mut rx) = login(&server, PASSWORD).await.unwrap();
+    assert!(client.supports(ops_proto::FEATURE_EXEC));
+    let run = Request::ExecRun {
+        command: "echo hello; exit 4".into(),
+        cwd: None,
+        timeout_secs: 10,
+    };
+    match call(&client, &mut rx, run).await.unwrap() {
+        Response::Exec(r) => {
+            assert_eq!(r.exit_code, Some(4));
+            assert!(r.output.contains("hello"));
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+    let file = server.dir.join("note.txt");
+    let path = file.to_string_lossy().into_owned();
+    let write = Request::ExecWriteFile {
+        path: path.clone(),
+        content: "abc\n".into(),
+    };
+    call(&client, &mut rx, write).await.unwrap();
+    match call(&client, &mut rx, Request::ExecReadFile { path })
+        .await
+        .unwrap()
+    {
+        Response::Text(t) => assert_eq!(t, "abc\n"),
+        other => panic!("unexpected {other:?}"),
+    }
+
+    // 配置关闭后既不声明该功能，也拒绝请求
+    let off = start(|c| c.allow_exec = false).await;
+    let (client, mut rx) = login(&off, PASSWORD).await.unwrap();
+    assert!(!client.supports(ops_proto::FEATURE_EXEC));
+    let run = Request::ExecRun {
+        command: "true".into(),
+        cwd: None,
+        timeout_secs: 5,
+    };
+    assert!(call(&client, &mut rx, run).await.is_err());
+}

@@ -1,3 +1,4 @@
+pub mod agent;
 pub mod certs;
 pub mod cron;
 pub mod docker;
@@ -164,6 +165,12 @@ pub fn summary(req: &Request) -> String {
             software, action, ..
         } => format!("software {action:?} {software:?}"),
         SoftwareService { software, action } => format!("software {software:?} {action:?}"),
+        ExecRun { command, cwd, .. } => {
+            let command: String = command.chars().take(500).collect();
+            format!("exec {command:?} cwd={cwd:?}")
+        }
+        ExecReadFile { path } => format!("exec read {path:?}"),
+        ExecWriteFile { path, content } => format!("exec write {path:?} bytes={}", content.len()),
         SoftwareTaskCancel { id } => format!("software cancel task={id}"),
         SoftwareTaskClear => "software clear-tasks".into(),
         JobSave(j) => format!(
@@ -374,6 +381,15 @@ pub async fn dispatch(ctx: &Context, req: Request) -> Result<Response> {
             .map(Response::Ok),
         JobReport { days } => ctx.jobs()?.report(days).map(Response::Report),
         CronSystem => cron::system(ctx).map(Response::Text),
+        ExecRun {
+            command,
+            cwd,
+            timeout_secs,
+        } => agent::run(&command, cwd.as_deref(), timeout_secs)
+            .await
+            .map(Response::Exec),
+        ExecReadFile { path } => agent::read(&path).map(Response::Text),
+        ExecWriteFile { path, content } => agent::write(&path, &content).map(Response::Ok),
         SoftwareList => software::list(ctx.software()?)
             .await
             .map(Response::Software),

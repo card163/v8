@@ -4,111 +4,287 @@ use super::theme::{self, palette};
 use super::{format, widgets};
 use crate::app::App;
 use crate::profiles;
-use eframe::egui::{self, Align, CornerRadius, Frame, Layout, Margin, RichText, Stroke, Ui};
+use eframe::egui::{
+    self, Align, Color32, CornerRadius, Frame, Layout, Margin, RichText, Stroke, Ui,
+};
 use ops_client::i18n::tr;
 use ops_client::tf;
 
+/// 登录窗口宽度固定，高度随右侧内容自适应（不允许手动缩放）
+pub const WIDTH: f32 = 940.0;
+/// 启动时的初始高度，之后按内容调整
+pub const HEIGHT: f32 = 600.0;
+pub const MIN_HEIGHT: f32 = 500.0;
+pub const MAX_HEIGHT: f32 = 880.0;
+const LIST_WIDTH: f32 = 320.0;
+
+/// 服务器标记颜色，第一个（灰色）为默认
+pub const COLORS: [Color32; 8] = [
+    Color32::from_rgb(0x6B, 0x72, 0x80),
+    Color32::from_rgb(0xDC, 0x35, 0x45),
+    Color32::from_rgb(0xFF, 0xA9, 0x3A),
+    Color32::from_rgb(0xFF, 0xD8, 0x3D),
+    Color32::from_rgb(0x28, 0xA7, 0x45),
+    Color32::from_rgb(0x0D, 0x6E, 0xFD),
+    Color32::from_rgb(0x6F, 0x42, 0xC1),
+    Color32::from_rgb(0xE8, 0x8E, 0x8E),
+];
+
+/// 只能拖动窗口：登录窗口固定大小，不响应双击最大化
+fn drag_strip(ui: &mut Ui, area: egui::Rect, id: &str) {
+    let response = ui.interact(area, egui::Id::unique(id), egui::Sense::drag());
+    if response.drag_started() {
+        ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+    }
+}
+
 pub fn show(app: &mut App, ui: &mut Ui) {
-    let fill = palette(ui).bg;
-    egui::CentralPanel::default()
-        .frame(Frame::new().fill(fill).inner_margin(Margin::same(24)))
+    let p = palette(ui);
+    let top = if cfg!(target_os = "macos") { 40 } else { 16 };
+    egui::Panel::left("login_servers")
+        .exact_size(LIST_WIDTH)
+        .show_separator_line(true)
+        .frame(Frame::new().fill(p.rail).inner_margin(Margin {
+            left: 0,
+            right: 0,
+            top,
+            bottom: 12,
+        }))
         .show(ui, |ui| {
-            if cfg!(target_os = "macos") {
-                let mut strip = ui.max_rect().expand(24.0);
-                strip.set_height(40.0);
-                super::rail::drag_area(ui, strip, "login_drag");
-            }
-            egui::ScrollArea::vertical()
+            let whole = ui.max_rect().expand2(egui::vec2(0.0, f32::from(top)));
+            drag_strip(ui, whole, "login_servers_drag");
+            servers(app, ui);
+        });
+    egui::CentralPanel::default()
+        .frame(Frame::new().fill(p.bg).inner_margin(Margin {
+            left: 32,
+            right: 32,
+            top: top.max(28),
+            bottom: 16,
+        }))
+        .show(ui, |ui| {
+            let mut strip = ui.max_rect().expand(32.0);
+            strip.set_height(40.0);
+            drag_strip(ui, strip, "login_drag");
+            let margins = f32::from(top.max(28)) + 16.0;
+            let scroll = egui::ScrollArea::vertical()
                 .auto_shrink(false)
                 .show(ui, |ui| {
-                    let width = ui.available_width().min(460.0);
-                    let margin = (ui.available_width() - width) / 2.0;
-                    ui.add_space((ui.available_height() * 0.06).min(48.0));
+                    ui.set_max_width(ui.available_width() - 12.0);
+                    let mut language = None;
                     ui.horizontal(|ui| {
-                        ui.add_space(margin);
-                        ui.vertical(|ui| {
-                            ui.set_width(width);
-                            let mut language = None;
-                            ui.horizontal(|ui| {
-                                ui.heading("OpsPanel");
-                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    language = super::settings::language_box(ui, "login_language");
-                                });
-                            });
-                            if let Some(language) = language {
-                                app.set_language(language);
-                            }
-                            widgets::muted(ui, tr("通过 TLS 1.3 加密连接管理 Linux 服务器"));
-                            ui.add_space(10.0);
-                            servers(app, ui);
-                            form(app, ui);
-                            ui.add_space(10.0);
-                            network(app, ui);
+                        ui.heading(tr("连接服务器"));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            language = super::settings::language_box(ui, "login_language");
                         });
                     });
+                    if let Some(language) = language {
+                        app.set_language(language);
+                    }
+                    widgets::muted(ui, tr("通过 TLS 1.3 加密连接管理 Linux 服务器"));
+                    ui.add_space(10.0);
+                    form(app, ui);
+                    ui.add_space(6.0);
+                    labels(app, ui);
+                    ui.add_space(10.0);
+                    network(app, ui);
                 });
+            // 窗口高度跟随内容：多出的部分才需要滚动
+            app.fit_login_height(scroll.content_size.y + margins + 4.0);
         });
 }
 
+/// 某个服务器在列表中的显示文字：`名称 - 用户@地址`
+fn profile_text(p: &profiles::Profile) -> String {
+    let login = format!("{}@{}", p.username, p.address);
+    match p.name.trim() {
+        "" => login,
+        name => format!("{name} - {login}"),
+    }
+}
+
+/// 左侧：品牌与按分组折叠的服务器列表
 fn servers(app: &mut App, ui: &mut Ui) {
+    let p = palette(ui);
+    let (mut chosen, mut forget) = (None, None);
+    ui.horizontal(|ui| {
+        ui.add_space(16.0);
+        widgets::logo(ui, 28.0);
+        ui.heading("V8");
+    });
+    ui.add_space(10.0);
+    ui.horizontal(|ui| {
+        ui.add_space(16.0);
+        if ui.button(tr("＋ 新建服务器")).clicked() && !app.login.busy {
+            app.login = Default::default();
+        }
+    });
+    ui.add_space(8.0);
     if app.profiles.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            ui.add_space(16.0);
+            widgets::muted(ui, tr("还没有保存的服务器。连接成功后会出现在这里。"));
+        });
         return;
     }
-    let p = palette(ui);
-    let (mut chosen, mut forget, mut fresh) = (None, None, false);
-    Frame::new()
-        .fill(p.surface)
-        .stroke(Stroke::new(1.0, p.border))
-        .corner_radius(CornerRadius::same(theme::R_BOX))
-        .inner_margin(Margin::same(1))
+    // 分组：默认分组在前，其余按名称排序
+    let mut groups: Vec<String> = app.profiles.iter().map(|p| p.group.clone()).collect();
+    groups.sort_by_key(|g| (g != profiles::DEFAULT_GROUP, g.clone()));
+    groups.dedup();
+    egui::ScrollArea::vertical()
+        .auto_shrink(false)
+        .id_salt("login_list")
         .show(ui, |ui| {
-            ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 0.0;
-
-            for (i, profile) in app.profiles.iter().enumerate() {
-                let selected =
-                    profile.address == app.login.address && profile.username == app.login.username;
-                let (response, rect) = widgets::list_item(
-                    ui,
-                    &profile.address,
-                    &profile.username,
-                    selected,
-                    None,
-                    70.0,
-                );
-                if response.clicked() {
-                    chosen = Some(i);
-                }
-                let slot = rect
-                    .with_min_x(rect.right() - 66.0)
-                    .shrink2(egui::vec2(6.0, 14.0));
-                // 使用子界面放置按钮，不影响下一项的位置
-                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(slot).id_salt(i));
-                if child.small_button(tr("移除")).clicked() {
-                    forget = Some(i);
-                }
+            for group in &groups {
+                let header = RichText::new(group).font(theme::bold(14.0));
+                egui::CollapsingHeader::new(header)
+                    .id_salt(("login_group", group))
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        for (i, profile) in app.profiles.iter().enumerate() {
+                            if &profile.group != group {
+                                continue;
+                            }
+                            let selected = profile.address == app.login.address
+                                && profile.username == app.login.username;
+                            let text = profile_text(profile);
+                            let size = egui::vec2(ui.available_width(), 32.0);
+                            let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                            let response = ui.interact(
+                                rect,
+                                ui.scope_id().with(("server", i)),
+                                egui::Sense::click(),
+                            );
+                            if selected {
+                                ui.painter()
+                                    .rect_filled(rect, CornerRadius::same(6), p.tint);
+                            } else if response.hovered() {
+                                ui.painter()
+                                    .rect_filled(rect, CornerRadius::same(6), p.rail_hover);
+                            }
+                            let color = COLORS[usize::from(profile.color).min(COLORS.len() - 1)];
+                            ui.painter().circle_filled(
+                                rect.left_center() + egui::vec2(12.0, 0.0),
+                                6.0,
+                                color,
+                            );
+                            let text_rect = rect
+                                .with_min_x(rect.left() + 28.0)
+                                .shrink2(egui::vec2(8.0, 0.0));
+                            let mut child = ui.new_child(
+                                egui::UiBuilder::new()
+                                    .max_rect(text_rect)
+                                    .layout(Layout::left_to_right(Align::Center)),
+                            );
+                            child.add(
+                                egui::Label::new(RichText::new(&text).color(p.text))
+                                    .truncate()
+                                    .selectable(false),
+                            );
+                            if response.on_hover_text(&text).clicked() && !app.login.busy {
+                                chosen = Some(i);
+                            }
+                            // 右键菜单
+                            let menu = ui.interact(
+                                rect,
+                                ui.scope_id().with(("server_menu", i)),
+                                egui::Sense::click(),
+                            );
+                            menu.context_menu(|ui| {
+                                if widgets::menu_danger(ui, tr("移除")) {
+                                    forget = Some(i);
+                                    ui.close();
+                                }
+                            });
+                        }
+                    });
             }
         });
-    ui.add_space(6.0);
-    ui.horizontal(|ui| {
-        fresh = ui.small_button(tr("连接新的服务器")).clicked();
-    });
-    ui.add_space(6.0);
-    if app.login.busy {
-        return;
-    }
     if let Some(i) = chosen {
         app.select_profile(i);
     }
-    if fresh {
+    if let Some(i) = forget {
+        remove_profile(app, i);
+    }
+}
+
+fn remove_profile(app: &mut App, i: usize) {
+    if i >= app.profiles.len() {
+        return;
+    }
+    let gone = app.profiles.remove(i);
+    if gone.address == app.login.address && gone.username == app.login.username {
         app.login = Default::default();
     }
-    if let Some(i) = forget {
-        app.profiles.remove(i);
-        if let Err(e) = profiles::save(&app.profiles) {
-            app.login.error = Some(e.to_string());
-        }
+    if let Err(e) = profiles::save(&app.profiles) {
+        app.login.error = Some(e.to_string());
     }
+}
+
+/// 名称、分组与颜色：已保存的服务器修改后立即保存，新服务器登录成功后保存
+fn labels(app: &mut App, ui: &mut Ui) {
+    let groups: Vec<String> = {
+        let mut g: Vec<String> = app.profiles.iter().map(|p| p.group.clone()).collect();
+        g.sort();
+        g.dedup();
+        g
+    };
+    let saved = app.profiles.iter().position(|p| {
+        p.address == app.login.address.trim() && p.username == app.login.username.trim()
+    });
+    let busy = app.login.busy;
+    let mut forget = false;
+    widgets::card(ui, |ui| {
+        widgets::section(ui, tr("3. 标签（可选）"));
+        ui.add_enabled_ui(!busy, |ui| {
+            let login = &mut app.login;
+            ui.columns(2, |cols| {
+                widgets::field(&mut cols[0], tr("名称"), &mut login.name, tr("例如：官网"));
+                widgets::field(
+                    &mut cols[1],
+                    tr("分组"),
+                    &mut login.group,
+                    profiles::DEFAULT_GROUP,
+                );
+            });
+            if groups.len() > 1 {
+                ui.horizontal_wrapped(|ui| {
+                    for g in &groups {
+                        if ui.small_button(g).clicked() {
+                            login.group = g.clone();
+                        }
+                    }
+                });
+            }
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.label(tr("颜色"));
+                for (i, color) in COLORS.iter().enumerate() {
+                    let (rect, response) =
+                        ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::click());
+                    ui.painter().circle_filled(rect.center(), 7.0, *color);
+                    if usize::from(login.color) == i {
+                        let ring = Stroke::new(2.0, palette(ui).text);
+                        ui.painter().circle_stroke(rect.center(), 9.5, ring);
+                    }
+                    if response.clicked() {
+                        login.color = i as u8;
+                    }
+                }
+            });
+            if saved.is_some() {
+                ui.add_space(6.0);
+                if widgets::menu_danger(ui, tr("从列表移除此服务器")) {
+                    forget = true;
+                }
+            }
+        });
+    });
+    if let (true, Some(i)) = (forget, saved) {
+        remove_profile(app, i);
+    }
+    app.save_profile_labels();
 }
 
 fn form(app: &mut App, ui: &mut Ui) {

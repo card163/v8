@@ -10,6 +10,7 @@
 
 use serde::{Deserialize, Serialize};
 
+mod agent;
 mod files;
 pub mod frame;
 mod jobs;
@@ -17,6 +18,7 @@ mod proxy;
 mod settings;
 mod sites;
 mod software;
+pub use agent::*;
 pub use files::*;
 pub use jobs::*;
 pub use proxy::*;
@@ -448,6 +450,20 @@ pub enum Request {
         software: Software,
         lines: u32,
     },
+
+    // AI 助手：以 root 在服务器上执行命令、读写文本文件
+    ExecRun {
+        command: String,
+        cwd: Option<String>,
+        timeout_secs: u32,
+    },
+    ExecReadFile {
+        path: String,
+    },
+    ExecWriteFile {
+        path: String,
+        content: String,
+    },
 }
 
 impl Request {
@@ -484,6 +500,7 @@ impl Request {
                 | FileList { .. }
                 | FileSearch { .. }
                 | FileRead { .. }
+                | ExecReadFile { .. }
                 | FileDownload { .. }
                 | FileSize { .. }
                 | TrashList
@@ -501,7 +518,7 @@ impl Request {
     pub fn audited(&self) -> bool {
         use Request::*;
         match self {
-            FileRead { .. } => true,
+            FileRead { .. } | ExecReadFile { .. } => true,
             // 分块传输只记开始与结束
             FileDownload { offset, .. } => *offset == 0,
             FileUpload { offset, done, .. } => *offset == 0 || *done,
@@ -621,4 +638,5 @@ pub enum Response {
     Plan(SoftwarePlan),
     TaskLog(Box<SoftwareLog>),
     TaskQueue(Vec<SoftwareTask>),
+    Exec(ExecResult),
 }
