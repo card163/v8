@@ -4,7 +4,7 @@
 //! 修改服务器的操作默认逐条确认；用户可以选择“本次会话内都允许”。
 
 use crate::acp::{
-    self, AuthMethod, Choice, Command, ConfigOption, Event, Image, PermOption, SlashCommand,
+    self, AuthMethod, Choice, Command, ConfigOption, Event, Image, Part, PermOption, SlashCommand,
 };
 use crate::agents::{self, AgentConfig};
 use crate::app::{Session, Tag, ToastKind};
@@ -61,11 +61,99 @@ pub struct Permission {
 #[derive(Debug, Clone)]
 pub struct Attachment {
     pub name: String,
-    pub image: Image,
+    pub part: Part,
+}
+
+const MAX_IMAGE: u64 = 5 * 1024 * 1024;
+const MAX_TEXT_FILE: u64 = 200 * 1024;
+const MAX_SIDE: usize = 2048;
+
+/// 读取一个本地文件作为附件
+fn read_attachment(path: &std::path::Path) -> Result<Attachment, String> {
+    use base64::Engine as _;
+    let name = path
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+    let mime = match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_lowercase)
+        .as_deref()
+    {
+        Some("png") => Some("image/png"),
+        Some("jpg" | "jpeg") => Some("image/jpeg"),
+        Some("gif") => Some("image/gif"),
+        Some("webp") => Some("image/webp"),
+        _ => None,
+    };
+    if let Some(mime) = mime {
+        if size > MAX_IMAGE {
+            return Err(tr("图片不能超过 5 MB").into());
+        }
+        let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+        return Ok(Attachment {
+            name,
+            part: Part::Image(Image {
+                mime: mime.into(),
+                data: base64::engine::general_purpose::STANDARD.encode(bytes),
+            }),
+        });
+    }
+    if path.is_dir() {
+        return Err(tr("不能添加文件夹").into());
+    }
+    if size > MAX_TEXT_FILE {
+        return Err(tr("文本文件不能超过 200 KB").into());
+    }
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    match String::from_utf8(bytes) {
+        Ok(text) if !text.contains('\0') => Ok(Attachment {
+            part: Part::File {
+                name: name.clone(),
+                text,
+            },
+            name,
+        }),
+        _ => Err(tr("只支持图片和 UTF-8 文本文件").into()),
+    }
+}
+
+/// 剪贴板里的原始像素（RGBA）编码成 PNG 附件
+fn png_attachment(width: usize, height: usize, rgba: &[u8]) -> Result<Attachment, String> {
+    use base64::Engine as _;
+    let image = image::RgbaImage::from_raw(width as u32, height as u32, rgba.to_vec())
+        .ok_or_else(|| tr("无法读取剪贴板里的图片").to_string())?;
+    // 视网膜截图很大：缩到长边 2048 像素以内，模型本来也会缩小
+    let image = if width.max(height) > MAX_SIDE {
+        let scale = MAX_SIDE as f32 / width.max(height) as f32;
+        let (w, h) = (
+            ((width as f32 * scale) as u32).max(1),
+            ((height as f32 * scale) as u32).max(1),
+        );
+        image::imageops::resize(&image, w, h, image::imageops::FilterType::Triangle)
+    } else {
+        image
+    };
+    let mut png = std::io::Cursor::new(Vec::new());
+    image
+        .write_to(&mut png, image::ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
+    let png = png.into_inner();
+    if png.len() as u64 > MAX_IMAGE {
+        return Err(tr("图片不能超过 5 MB").into());
+    }
+    Ok(Attachment {
+        name: format!("{}.png", tr("剪贴板图片")),
+        part: Part::Image(Image {
+            mime: "image/png".into(),
+            data: base64::engine::general_purpose::STANDARD.encode(png),
+        }),
+    })
 }
 
 /// 一条要发给 agent 的消息
-type Outgoing = (String, Vec<Image>);
+type Outgoing = (String, Vec<Part>);
 
 /// agent 要求先登录
 pub struct AuthPrompt {
@@ -255,14 +343,19 @@ impl Session {
         let attachments = std::mem::take(&mut a.attachments);
         let mut shown = text.clone();
         for att in &attachments {
-            shown.push_str(&format!("\n🖼 {}", att.name));
+            let icon = if matches!(att.part, Part::Image(_)) {
+                "🖼"
+            } else {
+                "📄"
+            };
+            shown.push_str(&format!("\n{icon} {}", att.name));
         }
         a.items.push(Item::User(shown.trim().to_string()));
         if !text.is_empty() {
             a.history.push(text.clone());
         }
         a.history_pos = None;
-        let message: Outgoing = (text, attachments.into_iter().map(|att| att.image).collect());
+        let message: Outgoing = (text, attachments.into_iter().map(|att| att.part).collect());
         a.last_prompt = Some(message.clone());
         if a.handle.is_none() {
             let ctx = context(self);
@@ -280,8 +373,8 @@ impl Session {
         if a.status == Status::Starting {
             a.queued = Some(message);
         } else if let Some(h) = &a.handle {
-            let (text, images) = message;
-            h.send(Command::Prompt { text, images });
+            let (text, parts) = message;
+            h.send(Command::Prompt { text, parts });
             a.status = Status::Busy;
         }
     }
@@ -307,44 +400,37 @@ impl Session {
         }
     }
 
-    /// 选择图片作为附件
+    /// 添加附件：图片，或 UTF-8 文本文件
     pub fn assistant_attach(&mut self, path: &std::path::Path) {
-        use base64::Engine as _;
-        const MAX: u64 = 5 * 1024 * 1024;
-        let mime = match path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(str::to_lowercase)
-            .as_deref()
-        {
-            Some("png") => "image/png",
-            Some("jpg" | "jpeg") => "image/jpeg",
-            Some("gif") => "image/gif",
-            Some("webp") => "image/webp",
-            _ => {
-                self.toast(ToastKind::Error, tr("只支持 png、jpg、gif、webp 图片"));
-                return;
-            }
-        };
-        let too_big = std::fs::metadata(path).is_ok_and(|m| m.len() > MAX);
-        if too_big {
-            self.toast(ToastKind::Error, tr("图片不能超过 5 MB"));
-            return;
+        match read_attachment(path) {
+            Ok(att) => self.assistant.attachments.push(att),
+            Err(e) => self.toast(ToastKind::Error, e),
         }
-        match std::fs::read(path) {
-            Ok(bytes) => {
-                let name = path
-                    .file_name()
-                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-                self.assistant.attachments.push(Attachment {
-                    name,
-                    image: Image {
-                        mime: mime.into(),
-                        data: base64::engine::general_purpose::STANDARD.encode(bytes),
-                    },
-                });
+    }
+
+    /// 把剪贴板里的内容放进附件：优先是复制的文件，其次是图片。
+    /// 剪贴板里只有文字时返回 `false`，由输入框按普通文字粘贴。
+    pub fn assistant_paste_clipboard(&mut self) -> bool {
+        let Ok(mut clipboard) = arboard::Clipboard::new() else {
+            return false;
+        };
+        if let Ok(files) = clipboard.get().file_list() {
+            if !files.is_empty() {
+                for file in files {
+                    self.assistant_attach(&file);
+                }
+                return true;
             }
-            Err(e) => self.toast(ToastKind::Error, e.to_string()),
+        }
+        match clipboard.get_image() {
+            Ok(image) => {
+                match png_attachment(image.width, image.height, &image.bytes) {
+                    Ok(att) => self.assistant.attachments.push(att),
+                    Err(e) => self.toast(ToastKind::Error, e),
+                }
+                true
+            }
+            Err(_) => false,
         }
     }
 
@@ -508,8 +594,8 @@ impl Session {
         match event {
             Event::Ready => {
                 a.status = Status::Ready;
-                if let (Some((text, images)), Some(h)) = (a.queued.take(), &a.handle) {
-                    h.send(Command::Prompt { text, images });
+                if let (Some((text, parts)), Some(h)) = (a.queued.take(), &a.handle) {
+                    h.send(Command::Prompt { text, parts });
                     a.status = Status::Busy;
                 }
             }
@@ -659,5 +745,79 @@ impl Session {
             Ok(()) => self.assistant.set_agents(list),
             Err(e) => self.toast(ToastKind::Error, format!("{e:#}")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir() -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("v8-attach-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn files_become_image_or_text_attachments() {
+        let dir = temp_dir();
+        let png = dir.join("shot.PNG");
+        let image = image::RgbaImage::from_pixel(4, 4, image::Rgba([1, 2, 3, 255]));
+        image
+            .save_with_format(&png, image::ImageFormat::Png)
+            .unwrap();
+        let att = read_attachment(&png).unwrap();
+        assert_eq!(att.name, "shot.PNG");
+        assert!(matches!(att.part, Part::Image(i) if i.mime == "image/png" && !i.data.is_empty()));
+
+        let log = dir.join("error.log");
+        std::fs::write(&log, "line 1\n行 2\n").unwrap();
+        let att = read_attachment(&log).unwrap();
+        assert!(
+            matches!(&att.part, Part::File { name, text } if name == "error.log" && text.contains("行 2"))
+        );
+
+        // 二进制、过大的文本和文件夹都不接受
+        let bin = dir.join("data.bin");
+        std::fs::write(&bin, [0u8, 159, 146, 150]).unwrap();
+        assert!(read_attachment(&bin).is_err());
+        let big = dir.join("big.txt");
+        std::fs::write(&big, vec![b'a'; 300 * 1024]).unwrap();
+        assert!(read_attachment(&big).is_err());
+        assert!(read_attachment(&dir).is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn clipboard_pixels_are_encoded_as_png() {
+        let rgba: Vec<u8> = (0..4 * 3 * 4).map(|i| i as u8).collect();
+        let att = png_attachment(4, 3, &rgba).unwrap();
+        let Part::Image(image) = att.part else {
+            panic!()
+        };
+        assert_eq!(image.mime, "image/png");
+        use base64::Engine as _;
+        let png = base64::engine::general_purpose::STANDARD
+            .decode(image.data)
+            .unwrap();
+        let decoded = image::load_from_memory(&png).unwrap().to_rgba8();
+        assert_eq!(decoded.dimensions(), (4, 3));
+        assert_eq!(decoded.as_raw(), &rgba);
+        // 超大的截图缩小后再发送
+        let big = vec![200u8; 3126 * 1786 * 4];
+        let att = png_attachment(3126, 1786, &big).unwrap();
+        let Part::Image(image) = att.part else {
+            panic!()
+        };
+        let png = base64::engine::general_purpose::STANDARD
+            .decode(image.data)
+            .unwrap();
+        let (w, h) = image::load_from_memory(&png)
+            .unwrap()
+            .to_rgba8()
+            .dimensions();
+        assert_eq!((w, h), (2048, 1170));
+        // 像素数据与尺寸对不上时报错，不 panic
+        assert!(png_attachment(10, 10, &rgba).is_err());
     }
 }

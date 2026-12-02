@@ -107,6 +107,7 @@ fn composer(s: &mut Session, ui: &mut Ui) {
     let busy = s.assistant.status == Status::Busy;
     let mut send = false;
     let mut stop = false;
+    attach_from_clipboard_and_drops(s, ui, focused);
     if focused {
         ui.input_mut(|i| {
             let shift = i.modifiers.shift;
@@ -165,10 +166,8 @@ fn composer(s: &mut Session, ui: &mut Ui) {
                 let plus = round_button(ui, 28.0, false);
                 egui::Popup::menu(&plus).show(|ui| {
                     ui.set_min_width(150.0);
-                    if widgets::button(ui, tr("添加图片…")) {
-                        picked = rfd::FileDialog::new()
-                            .add_filter(tr("图片"), &["png", "jpg", "jpeg", "gif", "webp"])
-                            .pick_files();
+                    if widgets::button(ui, tr("添加图片或文件…")) {
+                        picked = rfd::FileDialog::new().pick_files();
                         ui.close();
                     }
                     if widgets::button(ui, tr("新对话")) {
@@ -229,6 +228,35 @@ fn set_input(ui: &Ui, s: &mut Session, text: String) {
     ui.memory_mut(|m| m.request_focus(id));
 }
 
+/// Cmd/Ctrl+V 时把剪贴板里的文件或图片加为附件，并拖放文件到窗口时加为附件
+fn attach_from_clipboard_and_drops(s: &mut Session, ui: &mut Ui, focused: bool) {
+    if focused {
+        let paste = ui.input(|i| {
+            i.events.iter().any(|e| {
+                matches!(
+                    e,
+                    egui::Event::Key { key: egui::Key::V, pressed: true, modifiers, .. }
+                        if modifiers.command && !modifiers.shift && !modifiers.alt
+                )
+            })
+        });
+        if paste && s.assistant_paste_clipboard() {
+            // 已经作为附件处理：不再把剪贴板里附带的文字（如文件名）粘贴进输入框
+            ui.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Paste(_))));
+        }
+    }
+    let dropped: Vec<std::path::PathBuf> = ui.input(|i| {
+        i.raw
+            .dropped_files
+            .iter()
+            .map(|f| f.path().to_path_buf())
+            .collect()
+    });
+    for path in dropped {
+        s.assistant_attach(&path);
+    }
+}
+
 /// ↑ ↓ 翻看发过的消息
 fn history_keys(s: &mut Session, ui: &mut Ui) {
     let a = &mut s.assistant;
@@ -273,7 +301,15 @@ fn attachment_chips(s: &mut Session, ui: &mut Ui) {
     ui.horizontal_wrapped(|ui| {
         for (i, att) in s.assistant.attachments.iter().enumerate() {
             if ui
-                .small_button(format!("🖼 {}  ✕", att.name))
+                .small_button(format!(
+                    "{} {}  ✕",
+                    if matches!(att.part, crate::acp::Part::Image(_)) {
+                        "🖼"
+                    } else {
+                        "📄"
+                    },
+                    att.name
+                ))
                 .on_hover_text(tr("移除"))
                 .clicked()
             {
@@ -301,7 +337,7 @@ fn round_button(ui: &mut Ui, size: f32, _filled: bool) -> egui::Response {
         .line_segment([c - egui::vec2(r, 0.0), c + egui::vec2(r, 0.0)], stroke);
     ui.painter()
         .line_segment([c - egui::vec2(0.0, r), c + egui::vec2(0.0, r)], stroke);
-    response.on_hover_text(tr("添加图片或新对话"))
+    response.on_hover_text(tr("添加附件或新对话"))
 }
 
 /// 发送（向上箭头）或停止（方块）

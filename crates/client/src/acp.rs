@@ -38,7 +38,7 @@ const STDERR_LINES: usize = 12;
 pub enum Command {
     Prompt {
         text: String,
-        images: Vec<Image>,
+        parts: Vec<Part>,
     },
     /// 切换权限模式（`modes` 里的 id）
     SetMode(String),
@@ -68,6 +68,41 @@ pub struct Image {
     pub mime: String,
     /// Base64
     pub data: String,
+}
+
+/// 随消息发送的附件
+#[derive(Debug, Clone)]
+pub enum Part {
+    Image(Image),
+    /// 文本文件：作为内嵌资源交给 agent
+    File {
+        name: String,
+        text: String,
+    },
+}
+
+fn percent_encode(name: &str) -> String {
+    name.bytes()
+        .map(|b| match b {
+            b'0'..=b'9' | b'a'..=b'z' | b'A'..=b'Z' | b'.' | b'-' | b'_' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// 附件在 `session/prompt` 里的内容块
+fn part_block(part: &Part) -> Value {
+    match part {
+        Part::Image(image) => json!({"type":"image","mimeType":image.mime,"data":image.data}),
+        Part::File { name, text } => json!({
+            "type": "resource",
+            "resource": {
+                "uri": format!("file:///attachments/{}", percent_encode(name)),
+                "mimeType": "text/plain",
+                "text": text,
+            },
+        }),
+    }
 }
 
 /// 下拉选项中的一项
@@ -723,7 +758,7 @@ impl<W: AsyncWriteExt + Unpin> Conn<W> {
                     .await?;
                 }
             }
-            Command::Prompt { text, images } => {
+            Command::Prompt { text, parts } => {
                 let Some(session) = self.session.clone() else {
                     self.emit(Event::Error("session is not ready".into()));
                     return Ok(());
@@ -733,9 +768,7 @@ impl<W: AsyncWriteExt + Unpin> Conn<W> {
                     prompt.push(json!({"type":"text","text":context}));
                 }
                 prompt.push(json!({"type":"text","text":text}));
-                for image in images {
-                    prompt.push(json!({"type":"image","mimeType":image.mime,"data":image.data}));
-                }
+                prompt.extend(parts.iter().map(part_block));
                 self.request(
                     "session/prompt",
                     json!({"sessionId": session, "prompt": prompt}),
@@ -1174,6 +1207,25 @@ mod tests {
     }
 
     #[test]
+    fn attachments_become_prompt_blocks() {
+        let image = part_block(&Part::Image(Image {
+            mime: "image/png".into(),
+            data: "AAA".into(),
+        }));
+        assert_eq!(image["type"], "image");
+        assert_eq!(image["mimeType"], "image/png");
+        let file = part_block(&Part::File {
+            name: "我的 notes.txt".into(),
+            text: "hello".into(),
+        });
+        assert_eq!(file["type"], "resource");
+        assert_eq!(file["resource"]["text"], "hello");
+        let uri = file["resource"]["uri"].as_str().unwrap();
+        assert!(uri.starts_with("file:///attachments/") && uri.ends_with("notes.txt"));
+        assert!(!uri.contains(' ') && uri.is_ascii());
+    }
+
+    #[test]
     fn line_slicing() {
         let text = "a\nb\nc\nd\n";
         assert_eq!(slice_lines(text, None, None), text);
@@ -1333,7 +1385,7 @@ while True:
         }
         handle.send(Command::Prompt {
             text: "go".into(),
-            images: Vec::new(),
+            parts: Vec::new(),
         });
         let mut text = String::new();
         let mut suggestion = None;

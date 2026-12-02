@@ -2873,6 +2873,7 @@ name = "ops-client"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "arboard",
  "base64",
  "dirs",
  "eframe",

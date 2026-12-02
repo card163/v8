@@ -1084,3 +1084,10 @@ npm 安装失败：{}	npm 安裝失敗：{}	npm install failed: {}	npm のイン
 只支持 png、jpg、gif、webp 图片	只支援 png、jpg、gif、webp 圖片	Only png, jpg, gif and webp images are supported	png、jpg、gif、webp 画像のみ対応しています	png, jpg, gif, webp 이미지만 지원합니다
 图片不能超过 5 MB	圖片不能超過 5 MB	Images must be 5 MB or smaller	画像は 5 MB 以下にしてください	이미지는 5MB를 넘을 수 없습니다
 Tab 采用建议	Tab 採用建議	Tab to use suggestion	Tab で提案を使用	Tab으로 제안 사용
+添加图片或文件…	新增圖片或檔案…	Add image or file…	画像またはファイルを追加…	이미지 또는 파일 추가…
+添加附件或新对话	新增附件或新對話	Add an attachment or start a new chat	添付ファイルの追加・新しいチャット	첨부 파일 추가 또는 새 대화
+剪贴板图片	剪貼簿圖片	Clipboard image	クリップボードの画像	클립보드 이미지
+不能添加文件夹	不能新增資料夾	Folders cannot be attached	フォルダーは添付できません	폴더는 첨부할 수 없습니다
+文本文件不能超过 200 KB	文字檔案不能超過 200 KB	Text files must be 200 KB or smaller	テキストファイルは 200 KB 以下にしてください	텍스트 파일은 200KB를 넘을 수 없습니다
+只支持图片和 UTF-8 文本文件	只支援圖片和 UTF-8 文字檔案	Only images and UTF-8 text files are supported	画像と UTF-8 テキストファイルのみ対応しています	이미지와 UTF-8 텍스트 파일만 지원합니다
+无法读取剪贴板里的图片	無法讀取剪貼簿裡的圖片	Cannot read the image from the clipboard	クリップボードの画像を読み込めません	클립보드의 이미지를 읽을 수 없습니다
