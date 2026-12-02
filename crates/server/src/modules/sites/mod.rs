@@ -72,16 +72,61 @@ fn names(server: &Node) -> Vec<String> {
     list
 }
 
-/// 承载内容的区块与纯跳转区块（序号）
+/// 承载内容的区块、纯跳转区块与“兜底拒绝”区块（序号）
 pub(super) struct Layout {
     pub main: Vec<usize>,
     pub redirect: Vec<usize>,
+    /// 未匹配域名或 IP 直接断开的区块（`server_name _` 加 `return 444`）：
+    /// 不是任何站点，分项设置不展示也不修改它
+    pub ignored: Vec<usize>,
+}
+
+/// 只负责拒绝未知域名的兜底区块：`server_name _`（或没有 server_name 但是 default_server），
+/// 没有任何提供内容的指令，只有 `return`
+fn catch_all(server: &Node) -> bool {
+    let names = names(server);
+    let default = server
+        .all("listen")
+        .any(|l| l.args.iter().any(|a| a == "default_server"));
+    let wild = if names.is_empty() {
+        default
+    } else {
+        names.iter().all(|n| n == "_")
+    };
+    let serves = [
+        "root",
+        "index",
+        "proxy_pass",
+        "fastcgi_pass",
+        "try_files",
+        "alias",
+    ]
+    .iter()
+    .any(|n| find_deep(server, n).is_some())
+        || server.all("location").next().is_some();
+    wild && !serves && server.child("return").is_some()
 }
 
 pub(super) fn layout(servers: &[&Node]) -> Layout {
-    let (redirect, main): (Vec<usize>, Vec<usize>) =
-        (0..servers.len()).partition(|i| redirect_only(servers[*i]));
-    Layout { main, redirect }
+    let (mut redirect, mut main, mut ignored) = (Vec::new(), Vec::new(), Vec::new());
+    for (i, server) in servers.iter().enumerate() {
+        if redirect_only(server) {
+            redirect.push(i);
+        } else if catch_all(server) {
+            ignored.push(i);
+        } else {
+            main.push(i);
+        }
+    }
+    // 文件里没有别的站点时，兜底区块本身就是这个站点（如默认站点）
+    if main.is_empty() {
+        main = std::mem::take(&mut ignored);
+    }
+    Layout {
+        main,
+        redirect,
+        ignored,
+    }
 }
 
 /// 不能分项设置的原因
@@ -168,10 +213,14 @@ fn summarize(path: &Path, enabled: Option<bool>, content: &str) -> Option<SiteSu
     if servers.is_empty() {
         return None;
     }
-    for server in &servers {
-        for name in names(server) {
-            if !summary.domains.contains(&name) {
-                summary.domains.push(name);
+    let layout = layout(&servers);
+    for (i, server) in servers.iter().enumerate() {
+        // 兜底拒绝区块的 “_” 不是这个站点的域名
+        if !layout.ignored.contains(&i) {
+            for name in names(server) {
+                if !summary.domains.contains(&name) {
+                    summary.domains.push(name);
+                }
             }
         }
         for listen in server.all("listen") {
@@ -188,7 +237,6 @@ fn summarize(path: &Path, enabled: Option<bool>, content: &str) -> Option<SiteSu
             }
         }
     }
-    let layout = layout(&servers);
     if let Some(server) = representative(&servers, &layout) {
         let first = |n: &Node| n.args.first().cloned();
         let location = server.root_location();
@@ -492,6 +540,78 @@ mod tests {
         let s = summarize(Path::new("a"), None, acme).unwrap();
         assert_eq!(s.root.as_deref(), Some("/y"));
         assert_eq!(s.readonly, None);
+    }
+
+    /// 真实服务器上的写法：兜底拒绝区块 + 同一个 server 里同时监听 80 和 443 ssl 的站点
+    #[test]
+    fn catch_all_block_is_not_another_site() {
+        let conf = "# 未匹配的域名/IP 直接断开\nserver {\n    listen 80 default_server;\n    listen [::]:80 default_server;\n    server_name _;\n    return 444;\n}\n\nserver {\n    listen 80;\n    listen [::]:80;\n    listen 443 ssl;\n    listen [::]:443 ssl;\n    http2 on;\n    server_name meeting.example.cn www.meeting.example.cn;\n    root /data/www/meeting.example.cn;\n    index index.php index.html;\n\n    ssl_certificate     /etc/ssl/example/fullchain.pem;\n    ssl_certificate_key /etc/ssl/example/privkey.pem;\n    ssl_protocols TLSv1.2 TLSv1.3;\n    error_page 497 https://$host$request_uri;\n    location ~ [^/]\\.php(/|$) {\n        fastcgi_pass unix:/run/php/php8.3-fpm.sock;\n    }\n}\n";
+        let d = detail_of(
+            Path::new("/etc/nginx/sites-enabled/m.conf"),
+            Some(true),
+            conf.into(),
+        )
+        .unwrap();
+        assert_eq!(d.summary.readonly, None);
+        assert_eq!(
+            d.summary.domains,
+            ["meeting.example.cn", "www.meeting.example.cn"]
+        );
+        assert_eq!(
+            d.summary.root.as_deref(),
+            Some("/data/www/meeting.example.cn")
+        );
+        assert_eq!(
+            d.summary.php.as_deref(),
+            Some("unix:/run/php/php8.3-fpm.sock")
+        );
+        assert_eq!(
+            d.summary.ssl.unwrap().cert_path,
+            "/etc/ssl/example/fullchain.pem"
+        );
+
+        // 分项设置只改站点区块，兜底区块原样保留
+        let catch = "server {\n    listen 80 default_server;\n    listen [::]:80 default_server;\n    server_name _;\n    return 444;\n}\n";
+        let moved = edit::apply(
+            conf,
+            &SiteChange::Directory {
+                root: "/srv/new".into(),
+                index: "index.html".into(),
+            },
+        )
+        .unwrap();
+        assert!(moved.contains(catch) && moved.contains("root /srv/new;"));
+        assert_eq!(moved.matches("root ").count(), 1);
+        let renamed = edit::apply(conf, &SiteChange::Domains(vec!["b.example.cn".into()])).unwrap();
+        assert!(
+            renamed.contains("server_name _;") && renamed.contains("server_name b.example.cn;")
+        );
+        let swapped = edit::apply(
+            conf,
+            &SiteChange::Ssl(Some(ops_proto::SslSetting {
+                cert_path: "/etc/ssl/new/fullchain.pem".into(),
+                key_path: "/etc/ssl/new/privkey.pem".into(),
+                force_https: false,
+            })),
+        )
+        .unwrap();
+        assert!(
+            swapped.contains("/etc/ssl/new/fullchain.pem")
+                && !swapped.contains("/etc/ssl/example/")
+        );
+        assert!(swapped.contains(catch));
+        let off = edit::apply(conf, &SiteChange::Ssl(None)).unwrap();
+        assert!(!off.contains("ssl_certificate") && off.contains(catch));
+
+        // 只有兜底区块的文件（默认站点）仍然是一个站点
+        let only = summarize(Path::new("a"), None, catch).unwrap();
+        assert_eq!(only.readonly, None);
+        // 有内容的默认站点不是兜底区块，和别的站点同文件时仍然不能分项设置
+        let serving = "server { listen 80 default_server; server_name _; root /var/www/html; }\nserver { listen 443 ssl; server_name b.test; root /b; }\n";
+        assert!(summarize(Path::new("a"), None, serving)
+            .unwrap()
+            .readonly
+            .is_some());
     }
 
     #[test]

@@ -59,6 +59,7 @@ pub enum Modal {
     Job(Box<jobs::JobForm>),
     Trigger(jobs::TriggerForm),
     ClearRuns(jobs::ClearForm),
+    CronImport(jobs::ImportForm),
     File(files::FileForm),
 }
 
@@ -78,6 +79,7 @@ impl Modal {
             Modal::Job(f) => f.title(),
             Modal::Trigger(f) => tf!("执行 {}", f.name()),
             Modal::ClearRuns(_) => tr("清理记录").into(),
+            Modal::CronImport(_) => tr("迁移系统计划任务").into(),
             Modal::File(f) => f.title(),
         }
     }
@@ -98,6 +100,7 @@ impl Modal {
             Modal::Job(f) => return f.id().map(|id| format!("job:{id}")),
             Modal::Trigger(f) => format!("trigger:{}", f.name()),
             Modal::ClearRuns(_) => "runs:clear".into(),
+            Modal::CronImport(_) => "cron:import".into(),
             Modal::File(f) => format!("fileop:{}", f.title()),
         })
     }

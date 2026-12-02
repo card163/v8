@@ -11,6 +11,7 @@
 use serde::{Deserialize, Serialize};
 
 mod agent;
+mod cron;
 mod files;
 pub mod frame;
 mod jobs;
@@ -19,6 +20,7 @@ mod settings;
 mod sites;
 mod software;
 pub use agent::*;
+pub use cron::*;
 pub use files::*;
 pub use jobs::*;
 pub use proxy::*;
@@ -414,6 +416,13 @@ pub enum Request {
     },
     /// 只读查看系统 crontab
     CronSystem,
+    /// 列出系统 crontab 中可迁移的计划任务
+    CronEntries,
+    /// 把所选计划任务迁移为任务调度中的任务；`comment_out` 时注释掉原来的行
+    CronImport {
+        ids: Vec<String>,
+        comment_out: bool,
+    },
 
     // 软件管理
     SoftwareList,
@@ -495,6 +504,7 @@ impl Request {
                 | RunLog { .. }
                 | JobReport { .. }
                 | CronSystem
+                | CronEntries
                 | SoftwareList
                 | SettingsGet
                 | FileList { .. }
@@ -598,6 +608,8 @@ pub enum CertSource {
     Caddy,
     /// 宝塔面板管理的证书（只读，请在面板中管理）
     Panel,
+    /// 站点配置里引用的证书文件（不在 opsd 管理的目录里，只读）
+    Site,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -641,4 +653,5 @@ pub enum Response {
     TaskLog(Box<SoftwareLog>),
     TaskQueue(Vec<SoftwareTask>),
     Exec(ExecResult),
+    CronEntries(Vec<CronEntry>),
 }

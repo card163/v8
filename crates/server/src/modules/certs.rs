@@ -70,6 +70,63 @@ fn dir_name(p: &Path) -> String {
         .into_owned()
 }
 
+/// 配置文本里 `ssl_certificate` / `ssl_certificate_key` 的路径，按出现顺序两两配对
+fn referenced_pairs(content: &str) -> Vec<(PathBuf, PathBuf)> {
+    let mut pairs = Vec::new();
+    let mut cert: Option<PathBuf> = None;
+    for line in content.lines() {
+        let line = line.split('#').next().unwrap_or("").trim();
+        let mut words = line.trim_end_matches(';').split_whitespace();
+        let (Some(directive), Some(path)) = (words.next(), words.next()) else {
+            continue;
+        };
+        let path = path.trim_matches(|c| c == '"' || c == '\'');
+        if !path.starts_with('/') || path.contains('$') {
+            continue;
+        }
+        match directive {
+            "ssl_certificate" => cert = Some(PathBuf::from(path)),
+            "ssl_certificate_key" => {
+                if let Some(c) = cert.take() {
+                    pairs.push((c, PathBuf::from(path)));
+                }
+            }
+            _ => {}
+        }
+    }
+    pairs
+}
+
+/// Nginx 站点配置引用的证书，证书文件可以放在任何位置
+fn site_certs(ctx: &Context, known: &[CertInfo]) -> Vec<CertInfo> {
+    let mut found: Vec<CertInfo> = Vec::new();
+    let Ok(files) = super::web::files(ctx, ops_proto::WebServer::Nginx) else {
+        return found;
+    };
+    for file in files {
+        let Ok(content) = super::web::read(ctx, ops_proto::WebServer::Nginx, &file.path) else {
+            continue;
+        };
+        for (cert, key) in referenced_pairs(&content) {
+            let text = cert.to_string_lossy().into_owned();
+            // 系统自带的测试证书（snakeoil）不算
+            if text.contains("snakeoil") || known.iter().chain(&found).any(|c| c.cert_path == text)
+            {
+                continue;
+            }
+            let name = cert
+                .parent()
+                .map(dir_name)
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| text.clone());
+            if let Ok(info) = parse(&cert, key, name, CertSource::Site) {
+                found.push(info);
+            }
+        }
+    }
+    found
+}
+
 pub fn list(ctx: &Context) -> Result<Vec<CertInfo>> {
     let mut found = Vec::new();
     let sources = [
@@ -112,6 +169,8 @@ pub fn list(ctx: &Context) -> Result<Vec<CertInfo>> {
             }
         }
     }
+    let referenced = site_certs(ctx, &found);
+    found.extend(referenced);
     found.sort_by_key(|c| c.days_left);
     Ok(found)
 }
@@ -234,6 +293,7 @@ pub async fn delete(ctx: &Context, name: &str, source: CertSource) -> Result<Str
         CertSource::LetsEncrypt => ctx.paths.letsencrypt_dir.join("live"),
         CertSource::Caddy => bail!("Caddy 证书由 Caddy 自动管理，不支持删除"),
         CertSource::Panel => bail!("该证书由宝塔面板管理，请在宝塔面板中删除"),
+        CertSource::Site => bail!("该证书文件由站点配置引用，请手动处理证书文件"),
     };
     let dir = base.join(name);
     if !dir.is_dir() {
@@ -417,6 +477,56 @@ mod tests {
             .await
             .is_err());
         assert!(site.join("fullchain.pem").exists());
+        fs::remove_dir_all(tmp).unwrap();
+    }
+
+    #[test]
+    fn certificates_referenced_by_nginx_sites_are_listed() {
+        let tmp =
+            std::env::temp_dir().join(format!("opsd-site-cert-{}", util::random_hex(6).unwrap()));
+        let ssl = tmp.join("ssl/renzehealth");
+        let conf = tmp.join("nginx");
+        fs::create_dir_all(&ssl).unwrap();
+        fs::create_dir_all(&conf).unwrap();
+        let key = rcgen::KeyPair::generate().unwrap();
+        let params =
+            rcgen::CertificateParams::new(vec!["meeting.example.test".to_string()]).unwrap();
+        let cert = params.self_signed(&key).unwrap();
+        fs::write(ssl.join("fullchain.pem"), cert.pem()).unwrap();
+        fs::write(ssl.join("privkey.pem"), key.serialize_pem()).unwrap();
+        fs::write(
+            conf.join("meeting.conf"),
+            format!(
+                "server {{\n  listen 443 ssl;\n  ssl_certificate {0}/fullchain.pem;\n  ssl_certificate_key {0}/privkey.pem;\n  # ssl_certificate /nope.pem;\n}}\nserver {{\n  ssl_certificate /etc/ssl/certs/ssl-cert-snakeoil.pem;\n  ssl_certificate_key /etc/ssl/private/ssl-cert-snakeoil.key;\n}}\n",
+                ssl.display()
+            ),
+        )
+        .unwrap();
+        let ctx = Context::new(Paths {
+            cert_dir: tmp.join("certs"),
+            letsencrypt_dir: tmp.join("le"),
+            caddy_data_dir: tmp.join("caddy"),
+            nginx_dir: conf.clone(),
+            ..Paths::default()
+        });
+        let all = list(&ctx).unwrap();
+        assert_eq!(all.len(), 1, "{all:?}");
+        assert_eq!(all[0].source, CertSource::Site);
+        assert_eq!(all[0].name, "renzehealth");
+        assert_eq!(all[0].domains, ["meeting.example.test"]);
+        // 同一个文件被多个站点引用也只列一次
+        fs::write(
+            conf.join("b.conf"),
+            fs::read_to_string(conf.join("meeting.conf")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(list(&ctx).unwrap().len(), 1);
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        assert!(rt
+            .block_on(delete(&ctx, "renzehealth", CertSource::Site))
+            .is_err());
         fs::remove_dir_all(tmp).unwrap();
     }
 

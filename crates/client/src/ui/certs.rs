@@ -178,6 +178,7 @@ fn source(source: CertSource) -> &'static str {
         CertSource::LetsEncrypt => "certbot",
         CertSource::Caddy => tr("Caddy 自动"),
         CertSource::Panel => tr("宝塔面板"),
+        CertSource::Site => tr("站点配置引用"),
     }
 }
 
@@ -188,7 +189,10 @@ fn actions(s: &mut Session, ui: &mut Ui, c: &CertInfo) {
             ui.spinner();
             return;
         }
-        if !matches!(c.source, CertSource::Caddy | CertSource::Panel) {
+        if !matches!(
+            c.source,
+            CertSource::Caddy | CertSource::Panel | CertSource::Site
+        ) {
             ui.menu_button(tr("更多"), |ui| {
                 if widgets::menu_danger(ui, tr("删除证书…")) {
                     let intent = Intent::Send {

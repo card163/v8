@@ -2,6 +2,7 @@
 
 mod detail;
 mod editor;
+mod import;
 mod list;
 mod log;
 mod period;
@@ -17,6 +18,7 @@ use ops_proto::{Request, RunFilter, RunStatus};
 
 pub use detail::{trigger, TriggerForm};
 pub use editor::{edit, JobForm};
+pub use import::{import, ImportForm};
 pub use log::show as log_view;
 pub use runs::{clear, ClearForm};
 
@@ -117,6 +119,10 @@ fn overview(s: &mut Session, ui: &mut Ui) {
     widgets::header(ui, tr("任务调度"), |ui| {
         if widgets::primary(ui, tr("新建任务"), true) {
             s.open_modal(Modal::Job(Box::default()));
+        }
+        if widgets::button(ui, tr("迁移系统计划任务")) {
+            s.reload(Slot::CronEntries);
+            s.open_modal(Modal::CronImport(ImportForm::new()));
         }
         if widgets::button(ui, tr("系统 crontab")) {
             s.output(tr("系统中的 crontab（只读）"), Request::CronSystem);

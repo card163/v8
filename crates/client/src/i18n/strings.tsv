@@ -1093,3 +1093,16 @@ Tab 采用建议	Tab 採用建議	Tab to use suggestion	Tab で提案を使用	T
 无法读取剪贴板里的图片	無法讀取剪貼簿裡的圖片	Cannot read the image from the clipboard	クリップボードの画像を読み込めません	클립보드의 이미지를 읽을 수 없습니다
 宝塔面板	寶塔面板	BT Panel	宝塔パネル	바오타 패널
 点击查看大图	點擊查看大圖	Click to view full size	クリックして拡大	클릭하여 크게 보기
+站点配置引用	站點設定引用	Used by a site config	サイト設定が参照	사이트 설정에서 참조
+请选择要迁移的计划任务	請選擇要遷移的排程任務	Select the scheduled tasks to migrate	移行する定期タスクを選択してください	이전할 예약 작업을 선택하세요
+迁移系统计划任务	遷移系統排程任務	Migrate system cron jobs	システムの cron ジョブを移行	시스템 cron 작업 이전
+迁移所选任务	遷移所選任務	Migrate selected	選択したものを移行	선택 항목 이전
+把系统 crontab 里的任务变成任务调度中的任务：保持原来的用户、时间和命令，可以查看执行记录、失败重试和通知。系统软件包自带的计划任务（如 certbot、php）默认不选。	把系統 crontab 裡的任務變成任務排程中的任務：保持原來的使用者、時間和命令，可以查看執行紀錄、失敗重試和通知。系統套件自帶的排程任務（如 certbot、php）預設不選。	Turn crontab entries into jobs in the task scheduler: the user, schedule and command stay the same, and you get run history, retries and notifications. Cron jobs installed by system packages (such as certbot or php) are not selected by default.	crontab のエントリをタスクスケジューラのジョブにします。ユーザー・時刻・コマンドはそのままで、実行履歴、再試行、通知が使えます。システムパッケージ付属の定期タスク（certbot、php など）は既定で選択されません。	crontab 항목을 작업 스케줄러의 작업으로 바꿉니다. 사용자, 시간, 명령은 그대로 유지되며 실행 기록, 재시도, 알림을 사용할 수 있습니다. 시스템 패키지가 설치한 예약 작업(certbot, php 등)은 기본으로 선택되지 않습니다.
+没有发现可迁移的计划任务。	沒有發現可遷移的排程任務。	No cron jobs to migrate were found.	移行できる定期タスクは見つかりませんでした。	이전할 수 있는 예약 작업이 없습니다.
+系统自带	系統自帶	From a system package	システム付属	시스템 제공
+迁移后注释掉原来的行（推荐，原文件会备份为 .opsd-bak）	遷移後註解掉原來的行（建議，原檔案會備份為 .opsd-bak）	Comment out the original lines after migrating (recommended; the file is backed up as .opsd-bak)	移行後に元の行をコメントアウト（推奨。元ファイルは .opsd-bak にバックアップされます）	이전 후 원래 줄을 주석 처리(권장, 원본 파일은 .opsd-bak으로 백업됩니다)
+不注释的话，同一个任务会被 cron 和任务调度各执行一次。	不註解的話，同一個任務會被 cron 和任務排程各執行一次。	If you do not comment them out, each job runs once from cron and once from the scheduler.	コメントアウトしないと、同じタスクが cron とスケジューラで 2 回実行されます。	주석 처리하지 않으면 같은 작업이 cron과 스케줄러에서 각각 한 번씩 실행됩니다.
+已选 {} 个。迁移后的任务不限制执行时长，上一次没结束时丢弃新的触发。	已選 {} 個。遷移後的任務不限制執行時間，上一次沒結束時捨棄新的觸發。	{} selected. Migrated jobs have no time limit, and a new trigger is dropped while the previous run is still going.	{} 件選択。移行したジョブは実行時間無制限で、前回が終わっていない間の新しいトリガーは破棄されます。	{}개 선택됨. 이전된 작업은 실행 시간 제한이 없으며 이전 실행이 끝나지 않았으면 새 트리거는 버려집니다.
+备份数据库 {}？	備份資料庫 {}？	Back up database {}?	データベース {} をバックアップしますか？	데이터베이스 {}을(를) 백업할까요?
+将导出数据库 {} 并压缩保存到服务器的备份目录。数据库较大时需要一些时间和磁盘空间，导出期间数据库的读取负载会增加。	將匯出資料庫 {} 並壓縮儲存到伺服器的備份目錄。資料庫較大時需要一些時間和磁碟空間，匯出期間資料庫的讀取負載會增加。	Database {} will be exported, compressed and saved to the server's backup folder. Large databases take time and disk space, and read load on the database increases while it runs.	データベース {} をエクスポートして圧縮し、サーバーのバックアップフォルダーに保存します。大きなデータベースでは時間とディスク容量が必要で、実行中は読み取り負荷が増えます。	데이터베이스 {}을(를) 내보내 압축한 뒤 서버의 백업 폴더에 저장합니다. 큰 데이터베이스는 시간과 디스크 공간이 필요하며 실행 중에는 읽기 부하가 늘어납니다.
+开始备份	開始備份	Start backup	バックアップを開始	백업 시작

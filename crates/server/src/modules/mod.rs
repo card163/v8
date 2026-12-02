@@ -148,6 +148,9 @@ pub fn summary(req: &Request) -> String {
             domains, staging, ..
         } => format!("cert issue {domains:?} staging={staging}"),
         CertRenew => "cert renew".into(),
+        CronImport { ids, comment_out } => {
+            format!("cron import count={} comment_out={comment_out}", ids.len())
+        }
         SettingsSet(s) => format!(
             "settings set site_dir={:?} backup_dir={:?}",
             s.site_dir, s.backup_dir
@@ -381,6 +384,10 @@ pub async fn dispatch(ctx: &Context, req: Request) -> Result<Response> {
             .map(Response::Ok),
         JobReport { days } => ctx.jobs()?.report(days).map(Response::Report),
         CronSystem => cron::system(ctx).map(Response::Text),
+        CronEntries => cron::entries(ctx).await.map(Response::CronEntries),
+        CronImport { ids, comment_out } => {
+            cron::import(ctx, &ids, comment_out).await.map(Response::Ok)
+        }
         ExecRun {
             command,
             cwd,

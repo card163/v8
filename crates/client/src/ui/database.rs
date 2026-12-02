@@ -222,8 +222,22 @@ fn databases(s: &mut Session, ui: &mut Ui, rows: &[Vec<String>]) {
                 }
             });
             if widgets::button(ui, tr("备份")) {
-                let request = Request::DbBackup { name: name.clone() };
-                s.act(request, target, vec![Slot::DbBackups]);
+                // 备份大库要花不少时间和磁盘空间，先确认，防止误点
+                let intent = Intent::Send {
+                    request: Request::DbBackup { name: name.clone() },
+                    target: target.clone(),
+                    refresh: vec![Slot::DbBackups],
+                };
+                let body = tf!(
+                    "将导出数据库 {} 并压缩保存到服务器的备份目录。数据库较大时需要一些时间和磁盘空间，导出期间数据库的读取负载会增加。",
+                    name
+                );
+                s.confirm = Some(Confirm::new(
+                    tf!("备份数据库 {}？", name),
+                    body,
+                    tr("开始备份"),
+                    intent,
+                ));
             }
         });
     });

@@ -377,6 +377,7 @@ fn form_view(s: &mut Session, ui: &mut Ui, form: &mut Modal) -> bool {
         Modal::File(f) => files::form(s, ui, f),
         Modal::Trigger(f) => jobs::trigger(s, ui, f),
         Modal::ClearRuns(f) => jobs::clear(s, ui, f),
+        Modal::CronImport(f) => jobs::import(s, ui, f),
     }
 }
 

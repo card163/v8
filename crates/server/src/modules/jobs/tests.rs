@@ -329,3 +329,29 @@ async fn migrates_old_cron_tasks() {
     assert!(!f.paths.cron_file.exists());
     assert!(!f.paths.data_dir.join("tasks.json").exists());
 }
+
+/// 真实服务器上的 /etc/cron.d 文件（会议管理）：每一行都能迁移为合法任务并排上下一次执行时间
+#[tokio::test(flavor = "multi_thread")]
+async fn real_world_cron_file_migrates_into_valid_jobs() {
+    const FILE: &str = "SHELL=/bin/bash\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nAPP=/data/www/meeting.renzehealth.cn\nLOG=/var/log/meeting-cron\n*/3 * * * *  www-data  cd $APP && php index.php daemons/check_meeting_status/check >> $LOG/check_meeting_status.log 2>&1\n30 9 * * *   www-data  cd $APP && php index.php daemons/meeting/check_meeting_data >> $LOG/check_meeting_data.log 2>&1\n30 0 * * *   root      /usr/local/sbin/backup-pep-dev.sh >> $LOG/db_backup.log 2>&1\n* * * * *    www-data  cd $APP && php index.php daemons/bills/batch_payment >> $LOG/batch_payment.log 2>&1\n*/5 * * * *  www-data  cd $APP && php index.php daemons/bills/auto_query_pay_result >> $LOG/auto_query_pay_result.log 2>&1\n30 8 * * *   www-data  cd $APP && php index.php daemons/bills/auto_batch_payment >> $LOG/auto_batch_payment.log 2>&1\n0 12 * * *   www-data  cd $APP && php index.php daemons/bills/auto_notenough_confirm >> $LOG/auto_notenough_confirm.log 2>&1\n30 7 5 * *   www-data  cd $APP && php index.php daemons/bills/month >> $LOG/bills_month.log 2>&1\n30 7 10 * *  www-data  cd $APP && php index.php daemons/bills/auto_confirm >> $LOG/auto_confirm.log 2>&1\n7 11 * * *   www-data  cd $APP && php index.php daemons/bills/auto_query_payment_returns >> $LOG/auto_query_payment_returns.log 2>&1\n37 11 * * *  www-data  cd $APP && php index.php daemons/bills/auto_query_e_receipt >> $LOG/auto_query_e_receipt.log 2>&1\n";
+    let f = Fixture::new();
+    let s = f.start();
+    let entries = crate::modules::cron::parse(
+        FILE,
+        &crate::modules::cron::Format::System,
+        "/etc/cron.d/meeting-renzehealth",
+    );
+    assert_eq!(entries.len(), 11);
+    assert!(entries.iter().all(|e| e.unsupported.is_none()));
+    for mut e in entries {
+        // 本机没有 www-data 用户，换成当前用户
+        e.user = current_user();
+        s.save(crate::modules::cron::job_of(&e)).unwrap();
+    }
+    let list = s.list().unwrap().jobs;
+    assert_eq!(list.len(), 11);
+    assert!(list.iter().all(|v| v.job.enabled && v.next_fire.is_some()));
+    assert!(list
+        .iter()
+        .any(|v| v.job.name == "bills/batch_payment" && v.job.blocking == Blocking::DiscardLater));
+}

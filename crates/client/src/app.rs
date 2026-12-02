@@ -52,6 +52,7 @@ pub enum Slot {
     Volumes,
     Networks,
     Certs,
+    CronEntries,
     Jobs,
     Runs,
     Report,
@@ -601,6 +602,7 @@ impl Session {
             Slot::Volumes => Request::DockerVolumes,
             Slot::Networks => Request::DockerNetworks,
             Slot::Certs => Request::CertList,
+            Slot::CronEntries => Request::CronEntries,
             Slot::Jobs => Request::JobList { follow },
             Slot::Runs => Request::RunList {
                 job_id: self.views.jobs.run_job.clone(),
@@ -671,6 +673,8 @@ impl Session {
         let new = self.dock.site_mut(&path).is_none();
         let editor = SiteEditor::new(path.clone());
         self.dock.open(Some(key), Content::Site(Box::new(editor)));
+        // 站点设置的分项多、内容宽，默认占满内容区；用面板右上角的按钮可以收回到右侧
+        self.dock.maximized = true;
         if new {
             self.fetch_site(path);
         }
@@ -962,6 +966,13 @@ impl Session {
     pub fn certs(&self) -> &[CertInfo] {
         match self.data.get(&Slot::Certs) {
             Some(Response::Certs(list)) => list,
+            _ => &[],
+        }
+    }
+
+    pub fn cron_entries(&self) -> &[ops_proto::CronEntry] {
+        match self.data.get(&Slot::CronEntries) {
+            Some(Response::CronEntries(list)) => list,
             _ => &[],
         }
     }
