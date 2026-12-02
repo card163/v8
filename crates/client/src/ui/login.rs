@@ -105,7 +105,6 @@ fn profile_text(p: &profiles::Profile) -> String {
 
 /// 左侧：品牌与按分组折叠的服务器列表
 fn servers(app: &mut App, ui: &mut Ui) {
-    let p = palette(ui);
     let (mut chosen, mut forget) = (None, None);
     ui.horizontal(|ui| {
         ui.add_space(16.0);
@@ -149,49 +148,13 @@ fn servers(app: &mut App, ui: &mut Ui) {
                             let selected = profile.address == app.login.address
                                 && profile.username == app.login.username;
                             let text = profile_text(profile);
-                            let size = egui::vec2(ui.available_width(), 32.0);
-                            let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-                            let response = ui.interact(
-                                rect,
-                                ui.scope_id().with(("server", i)),
-                                egui::Sense::click(),
-                            );
-                            if selected {
-                                ui.painter()
-                                    .rect_filled(rect, CornerRadius::same(6), p.tint);
-                            } else if response.hovered() {
-                                ui.painter()
-                                    .rect_filled(rect, CornerRadius::same(6), p.rail_hover);
-                            }
                             let color = COLORS[usize::from(profile.color).min(COLORS.len() - 1)];
-                            ui.painter().circle_filled(
-                                rect.left_center() + egui::vec2(12.0, 0.0),
-                                6.0,
-                                color,
-                            );
-                            let text_rect = rect
-                                .with_min_x(rect.left() + 28.0)
-                                .shrink2(egui::vec2(8.0, 0.0));
-                            let mut child = ui.new_child(
-                                egui::UiBuilder::new()
-                                    .max_rect(text_rect)
-                                    .layout(Layout::left_to_right(Align::Center)),
-                            );
-                            child.add(
-                                egui::Label::new(RichText::new(&text).color(p.text))
-                                    .truncate()
-                                    .selectable(false),
-                            );
-                            if response.on_hover_text(&text).clicked() && !app.login.busy {
+                            let response = server_row(ui, i, &text, color, selected);
+                            if response.clicked() && !app.login.busy {
                                 chosen = Some(i);
                             }
-                            // 右键菜单
-                            let menu = ui.interact(
-                                rect,
-                                ui.scope_id().with(("server_menu", i)),
-                                egui::Sense::click(),
-                            );
-                            menu.context_menu(|ui| {
+                            // 右键菜单（与点击共用同一个响应，不能再叠一层可点击区域）
+                            response.context_menu(|ui| {
                                 if widgets::menu_danger(ui, tr("移除")) {
                                     forget = Some(i);
                                     ui.close();
@@ -207,6 +170,47 @@ fn servers(app: &mut App, ui: &mut Ui) {
     if let Some(i) = forget {
         remove_profile(app, i);
     }
+}
+
+/// 列表中的一行服务器：圆点颜色 + “名称 - 用户@地址”。整行是一个可点击区域。
+fn server_row(
+    ui: &mut Ui,
+    index: usize,
+    text: &str,
+    color: Color32,
+    selected: bool,
+) -> egui::Response {
+    let p = palette(ui);
+    let size = egui::vec2(ui.available_width(), 32.0);
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let response = ui.interact(
+        rect,
+        ui.scope_id().with(("server", index)),
+        egui::Sense::click(),
+    );
+    if selected {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(6), p.tint);
+    } else if response.hovered() {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(6), p.rail_hover);
+    }
+    ui.painter()
+        .circle_filled(rect.left_center() + egui::vec2(12.0, 0.0), 6.0, color);
+    let text_rect = rect
+        .with_min_x(rect.left() + 28.0)
+        .shrink2(egui::vec2(8.0, 0.0));
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(text_rect)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    child.add(
+        egui::Label::new(RichText::new(text).color(p.text))
+            .truncate()
+            .selectable(false),
+    );
+    response.on_hover_text(text)
 }
 
 fn remove_profile(app: &mut App, i: usize) {
@@ -423,4 +427,51 @@ fn network(app: &mut App, ui: &mut Ui) {
             });
             widgets::muted(ui, tr("连接服务器时通过代理转发，设置会在连接时保存。"));
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 点击列表里的某一行能选中它（回归：曾经叠了第二层可点击区域，点击被它吞掉）
+    #[test]
+    fn clicking_a_server_row_selects_it() {
+        let ctx = egui::Context::default();
+        let mut clicked: Vec<usize> = Vec::new();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 300.0));
+        let frame = |events: Vec<egui::Event>, clicked: &mut Vec<usize>| {
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    for i in 0..2 {
+                        let r = server_row(ui, i, "admin@host", COLORS[0], i == 0);
+                        r.context_menu(|ui| {
+                            ui.label("menu");
+                        });
+                        if r.clicked() {
+                            clicked.push(i);
+                        }
+                    }
+                });
+            });
+            out.textures_delta.clear();
+        };
+        frame(vec![], &mut clicked);
+        // 第二行大约在 y = 8 + 32 + 8 + 16 附近
+        let target = egui::pos2(100.0, 8.0 + 32.0 + 8.0 + 16.0);
+        let pointer = |pressed| egui::Event::PointerButton {
+            pos: target,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![egui::Event::PointerMoved(target)], &mut clicked);
+        frame(vec![pointer(true)], &mut clicked);
+        frame(vec![pointer(false)], &mut clicked);
+        assert_eq!(clicked, [1], "the click did not reach the second row");
+    }
 }

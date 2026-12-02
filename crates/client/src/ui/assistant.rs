@@ -49,6 +49,7 @@ pub fn show(s: &mut Session, ui: &mut Ui) {
     s.assistant_ensure_started();
     input_bar(s, ui);
     transcript(s, ui);
+    image_viewer(s, ui);
 }
 
 fn agent_picker(s: &mut Session, ui: &mut Ui, enabled: bool) {
@@ -228,21 +229,47 @@ fn set_input(ui: &Ui, s: &mut Session, text: String) {
     ui.memory_mut(|m| m.request_focus(id));
 }
 
-/// Cmd/Ctrl+V 时把剪贴板里的文件或图片加为附件，并拖放文件到窗口时加为附件
+/// 这一帧的粘贴事件：是否有粘贴，以及其中的图片。
+/// egui-winit 在 Cmd/Ctrl+V 时不再发送 V 键事件，而是直接给出
+/// `Paste`（文字）或 `PasteImage`（剪贴板里只有图片）。
+fn paste_events(events: &[egui::Event]) -> (bool, Option<std::sync::Arc<egui::ColorImage>>) {
+    let mut any = false;
+    let mut image = None;
+    for e in events {
+        match e {
+            egui::Event::Paste(_) => any = true,
+            egui::Event::PasteImage(img) => {
+                any = true;
+                image = Some(img.clone());
+            }
+            _ => {}
+        }
+    }
+    (any, image)
+}
+
+/// 粘贴时把剪贴板里的文件或图片加为附件，并把拖放到窗口的文件加为附件
 fn attach_from_clipboard_and_drops(s: &mut Session, ui: &mut Ui, focused: bool) {
     if focused {
-        let paste = ui.input(|i| {
-            i.events.iter().any(|e| {
-                matches!(
-                    e,
-                    egui::Event::Key { key: egui::Key::V, pressed: true, modifiers, .. }
-                        if modifiers.command && !modifiers.shift && !modifiers.alt
-                )
-            })
-        });
-        if paste && s.assistant_paste_clipboard() {
-            // 已经作为附件处理：不再把剪贴板里附带的文字（如文件名）粘贴进输入框
-            ui.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Paste(_))));
+        let (pasted, image) = ui.input(|i| paste_events(&i.events));
+        if pasted {
+            // 复制的文件优先；否则用粘贴事件里的图片
+            let handled = s.assistant_paste_files()
+                || match &image {
+                    Some(img) => {
+                        s.assistant_attach_image(img);
+                        true
+                    }
+                    None => false,
+                };
+            if handled {
+                // 不再把剪贴板里附带的文字（如文件名）粘贴进输入框
+                ui.input_mut(|i| {
+                    i.events.retain(|e| {
+                        !matches!(e, egui::Event::Paste(_) | egui::Event::PasteImage(_))
+                    })
+                });
+            }
         }
     }
     let dropped: Vec<std::path::PathBuf> = ui.input(|i| {
@@ -293,34 +320,144 @@ fn history_keys(s: &mut Session, ui: &mut Ui) {
     }
 }
 
+/// 输入框上方的附件：图片显示缩略图（点击看大图，右上角 ✕ 移除），文本文件显示文件名
 fn attachment_chips(s: &mut Session, ui: &mut Ui) {
     if s.assistant.attachments.is_empty() {
         return;
     }
     let mut remove = None;
+    let mut view = None;
     ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
         for (i, att) in s.assistant.attachments.iter().enumerate() {
-            if ui
-                .small_button(format!(
-                    "{} {}  ✕",
-                    if matches!(att.part, crate::acp::Part::Image(_)) {
-                        "🖼"
-                    } else {
-                        "📄"
-                    },
-                    att.name
-                ))
-                .on_hover_text(tr("移除"))
-                .clicked()
-            {
-                remove = Some(i);
+            match &att.preview {
+                Some(preview) => {
+                    let (open, close) = thumbnail(ui, preview, 64.0, true, &att.name);
+                    if open {
+                        view = Some((att.name.clone(), preview.clone()));
+                    }
+                    if close {
+                        remove = Some(i);
+                    }
+                }
+                None => {
+                    if ui
+                        .small_button(format!("📄 {}  ✕", att.name))
+                        .on_hover_text(tr("移除"))
+                        .clicked()
+                    {
+                        remove = Some(i);
+                    }
+                }
             }
         }
     });
     if let Some(i) = remove {
         s.assistant.attachments.remove(i);
     }
+    if view.is_some() {
+        s.assistant.viewing = view;
+    }
     ui.add_space(4.0);
+}
+
+/// 缩略图：在 `side` 见方的格子里等比显示，点击打开大图。`removable` 时右上角有 ✕。
+/// 返回 (点击了图片, 点击了移除)
+fn thumbnail(
+    ui: &mut Ui,
+    preview: &crate::assistant::Preview,
+    side: f32,
+    removable: bool,
+    name: &str,
+) -> (bool, bool) {
+    let p = palette(ui);
+    let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::click());
+    ui.painter().rect_filled(rect, theme::R_CONTROL, p.sunken);
+    let [w, h] = preview.size;
+    let scale = (side / w.max(h) as f32).min(1.0);
+    let fitted = egui::vec2(w as f32 * scale, h as f32 * scale);
+    let image_rect = egui::Rect::from_center_size(rect.center(), fitted);
+    let sized = egui::load::SizedTexture::new(preview.texture.id(), fitted);
+    egui::Image::from_texture(sized)
+        .corner_radius(theme::R_CONTROL)
+        .paint_at(ui, image_rect);
+    ui.painter().rect_stroke(
+        rect,
+        theme::R_CONTROL,
+        Stroke::new(
+            1.0,
+            if response.hovered() {
+                p.accent
+            } else {
+                p.border
+            },
+        ),
+        egui::StrokeKind::Inside,
+    );
+    let open = response
+        .on_hover_text(format!("{name}\n{}", tr("点击查看大图")))
+        .clicked();
+    let mut close = false;
+    if removable {
+        let size = 18.0;
+        let button = egui::Rect::from_min_size(
+            rect.right_top() + egui::vec2(-size - 2.0, 2.0),
+            egui::Vec2::splat(size),
+        );
+        let r = ui.interact(
+            button,
+            ui.scope_id().with(("remove", name)),
+            egui::Sense::click(),
+        );
+        let fill = if r.hovered() {
+            p.bad
+        } else {
+            p.text.gamma_multiply(0.75)
+        };
+        ui.painter()
+            .circle_filled(button.center(), size / 2.0, fill);
+        let c = button.center();
+        let d = size * 0.2;
+        let stroke = Stroke::new(1.6, p.surface);
+        ui.painter()
+            .line_segment([c + egui::vec2(-d, -d), c + egui::vec2(d, d)], stroke);
+        ui.painter()
+            .line_segment([c + egui::vec2(-d, d), c + egui::vec2(d, -d)], stroke);
+        close = r.on_hover_text(tr("移除")).clicked();
+    }
+    (open && !close, close)
+}
+
+/// 大图查看：居中的模态框，点击空白处、按 Esc 或点“关闭”退出
+fn image_viewer(s: &mut Session, ui: &mut Ui) {
+    let Some((name, preview)) = s.assistant.viewing.clone() else {
+        return;
+    };
+    let ctx = ui.ctx().clone();
+    let screen = ctx.content_rect().size();
+    let max = egui::vec2(screen.x * 0.8, screen.y * 0.78);
+    let [w, h] = preview.size;
+    let scale = (max.x / w as f32).min(max.y / h as f32).min(1.0);
+    let shown = egui::vec2(w as f32 * scale, h as f32 * scale);
+    let modal = egui::Modal::new(egui::Id::NULL.with("assistant_image_viewer")).show(&ctx, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(&name).font(theme::bold(13.5)));
+            widgets::muted(ui, format!("{w}×{h}"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if widgets::button(ui, tr("关闭")) {
+                    ui.close();
+                }
+            });
+        });
+        ui.add_space(6.0);
+        ui.add(egui::Image::from_texture(egui::load::SizedTexture::new(
+            preview.texture.id(),
+            shown,
+        )));
+    });
+    if modal.should_close() {
+        s.assistant.viewing = None;
+    }
 }
 
 /// 圆形按钮；`plus` 为假时画“＋”
@@ -643,6 +780,7 @@ fn transcript(s: &mut Session, ui: &mut Ui) {
         );
         return;
     }
+    let mut view: Option<(String, crate::assistant::Preview)> = None;
     egui::ScrollArea::vertical()
         .auto_shrink(false)
         .stick_to_bottom(true)
@@ -711,6 +849,23 @@ fn transcript(s: &mut Session, ui: &mut Ui) {
                             .on_hover_text(summary);
                         });
                     }
+                    Item::Attachments(list) => {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+                            for (name, preview) in list {
+                                match preview {
+                                    Some(preview) => {
+                                        if thumbnail(ui, preview, 96.0, false, name).0 {
+                                            view = Some((name.clone(), preview.clone()));
+                                        }
+                                    }
+                                    None => {
+                                        widgets::muted(ui, format!("📄 {name}"));
+                                    }
+                                }
+                            }
+                        });
+                    }
                     Item::Note(text) => {
                         ui.add(egui::Label::new(RichText::new(text).color(p.bad)).wrap());
                     }
@@ -718,6 +873,9 @@ fn transcript(s: &mut Session, ui: &mut Ui) {
                 ui.add_space(6.0);
             }
         });
+    if view.is_some() {
+        s.assistant.viewing = view;
+    }
 }
 
 fn tool_status(status: &str) -> &'static str {
@@ -795,6 +953,72 @@ mod tests {
     use egui::text::{CCursor, CCursorRange};
 
     /// Tab 采用建议：焦点留在输入框，光标在文字末尾
+    /// 点缩略图本身是“查看大图”，点右上角 ✕ 是“移除”，两者互不干扰
+    #[test]
+    fn thumbnail_click_opens_and_cross_removes() {
+        let ctx = egui::Context::default();
+        let texture = ctx.load_texture(
+            "t",
+            egui::ColorImage::new([40, 20], vec![egui::Color32::GREEN; 800]),
+            egui::TextureOptions::LINEAR,
+        );
+        let preview = crate::assistant::Preview {
+            texture,
+            size: [40, 20],
+        };
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 300.0));
+        let origin = std::cell::Cell::new(egui::Pos2::ZERO);
+        let result = std::cell::Cell::new((false, false));
+        let frame = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    origin.set(ui.next_widget_position());
+                    let (open, close) = thumbnail(ui, &preview, 64.0, true, "a.png");
+                    let (o, c) = result.get();
+                    result.set((o || open, c || close));
+                });
+            });
+            out.textures_delta.clear();
+        };
+        let click = |at: egui::Pos2| {
+            let button = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            frame(vec![egui::Event::PointerMoved(at)]);
+            frame(vec![button(true)]);
+            frame(vec![button(false)]);
+        };
+        frame(vec![]);
+        let o = origin.get();
+        // 中心：查看大图
+        click(o + egui::vec2(24.0, 40.0));
+        assert_eq!(result.get(), (true, false));
+        result.set((false, false));
+        // 右上角：移除，不触发查看
+        click(o + egui::vec2(64.0 - 11.0, 11.0));
+        assert_eq!(result.get(), (false, true));
+    }
+
+    #[test]
+    fn paste_events_report_text_and_images() {
+        let none = paste_events(&[egui::Event::Copy]);
+        assert!(!none.0 && none.1.is_none());
+        let text = paste_events(&[egui::Event::Paste("hi".into())]);
+        assert!(text.0 && text.1.is_none());
+        let image = egui::ColorImage::new([1, 1], vec![egui::Color32::RED]);
+        let both = paste_events(&[egui::Event::PasteImage(std::sync::Arc::new(image))]);
+        assert!(both.0);
+        assert_eq!(both.1.unwrap().size, [1, 1]);
+    }
+
     #[test]
     fn tab_fills_the_suggestion_and_keeps_focus() {
         let ctx = egui::Context::default();

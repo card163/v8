@@ -31,6 +31,8 @@ pub enum Item {
         outcome: String,
     },
     Note(String),
+    /// 用户消息带的附件：名称与图片预览
+    Attachments(Vec<(String, Option<Preview>)>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -57,11 +59,62 @@ pub struct Permission {
     pub options: Vec<PermOption>,
 }
 
-/// 待发送的图片附件
+/// 图片附件的预览：缩略图和大图共用这张纹理（长边不超过 1280 像素）
+#[derive(Clone, PartialEq)]
+pub struct Preview {
+    pub texture: eframe::egui::TextureHandle,
+    pub size: [usize; 2],
+}
+
+impl std::fmt::Debug for Preview {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Preview({}x{})", self.size[0], self.size[1])
+    }
+}
+
+/// 待发送的附件
 #[derive(Debug, Clone)]
 pub struct Attachment {
     pub name: String,
     pub part: Part,
+    /// 图片附件才有
+    pub preview: Option<Preview>,
+}
+
+const PREVIEW_SIDE: u32 = 1280;
+
+/// 生成预览纹理；没有界面上下文时（测试）不生成
+fn make_preview(
+    ctx: Option<&eframe::egui::Context>,
+    name: &str,
+    image: &image::RgbaImage,
+) -> Option<Preview> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let ctx = ctx?;
+    let (w, h) = image.dimensions();
+    let small;
+    let image = if w.max(h) > PREVIEW_SIDE {
+        let scale = PREVIEW_SIDE as f32 / w.max(h) as f32;
+        small = image::imageops::resize(
+            image,
+            ((w as f32 * scale) as u32).max(1),
+            ((h as f32 * scale) as u32).max(1),
+            image::imageops::FilterType::Triangle,
+        );
+        &small
+    } else {
+        image
+    };
+    let size = [image.width() as usize, image.height() as usize];
+    let color = eframe::egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw());
+    let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let texture = ctx.load_texture(
+        format!("attachment-{id}-{name}"),
+        color,
+        eframe::egui::TextureOptions::LINEAR,
+    );
+    Some(Preview { texture, size })
 }
 
 const MAX_IMAGE: u64 = 5 * 1024 * 1024;
@@ -69,7 +122,10 @@ const MAX_TEXT_FILE: u64 = 200 * 1024;
 const MAX_SIDE: usize = 2048;
 
 /// 读取一个本地文件作为附件
-fn read_attachment(path: &std::path::Path) -> Result<Attachment, String> {
+fn read_attachment(
+    path: &std::path::Path,
+    ctx: Option<&eframe::egui::Context>,
+) -> Result<Attachment, String> {
     use base64::Engine as _;
     let name = path
         .file_name()
@@ -92,12 +148,17 @@ fn read_attachment(path: &std::path::Path) -> Result<Attachment, String> {
             return Err(tr("图片不能超过 5 MB").into());
         }
         let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+        let decoded = image::load_from_memory(&bytes)
+            .map_err(|_| tr("无法识别图片格式").to_string())?
+            .to_rgba8();
+        let preview = make_preview(ctx, &name, &decoded);
         return Ok(Attachment {
             name,
             part: Part::Image(Image {
                 mime: mime.into(),
                 data: base64::engine::general_purpose::STANDARD.encode(bytes),
             }),
+            preview,
         });
     }
     if path.is_dir() {
@@ -114,13 +175,32 @@ fn read_attachment(path: &std::path::Path) -> Result<Attachment, String> {
                 text,
             },
             name,
+            preview: None,
         }),
         _ => Err(tr("只支持图片和 UTF-8 文本文件").into()),
     }
 }
 
+/// egui 给出的粘贴图片（预乘 alpha）转成 PNG 附件
+fn color_image_attachment(
+    image: &eframe::egui::ColorImage,
+    ctx: Option<&eframe::egui::Context>,
+) -> Result<Attachment, String> {
+    let rgba: Vec<u8> = image
+        .pixels
+        .iter()
+        .flat_map(|p| p.to_srgba_unmultiplied())
+        .collect();
+    png_attachment(image.size[0], image.size[1], &rgba, ctx)
+}
+
 /// 剪贴板里的原始像素（RGBA）编码成 PNG 附件
-fn png_attachment(width: usize, height: usize, rgba: &[u8]) -> Result<Attachment, String> {
+fn png_attachment(
+    width: usize,
+    height: usize,
+    rgba: &[u8],
+    ctx: Option<&eframe::egui::Context>,
+) -> Result<Attachment, String> {
     use base64::Engine as _;
     let image = image::RgbaImage::from_raw(width as u32, height as u32, rgba.to_vec())
         .ok_or_else(|| tr("无法读取剪贴板里的图片").to_string())?;
@@ -143,12 +223,15 @@ fn png_attachment(width: usize, height: usize, rgba: &[u8]) -> Result<Attachment
     if png.len() as u64 > MAX_IMAGE {
         return Err(tr("图片不能超过 5 MB").into());
     }
+    let name = format!("{}.png", tr("剪贴板图片"));
+    let preview = make_preview(ctx, &name, &image);
     Ok(Attachment {
-        name: format!("{}.png", tr("剪贴板图片")),
+        name,
         part: Part::Image(Image {
             mime: "image/png".into(),
             data: base64::engine::general_purpose::STANDARD.encode(png),
         }),
+        preview,
     })
 }
 
@@ -178,6 +261,8 @@ pub struct Assistant {
     /// agent 预测的下一条提示词，输入框为空时按 Tab 填入
     pub suggestion: Option<String>,
     pub attachments: Vec<Attachment>,
+    /// 正在查看的大图：名称与预览
+    pub viewing: Option<(String, Preview)>,
     /// 发过的消息，输入框为空时按 ↑ 取回
     pub history: Vec<String>,
     pub history_pos: Option<usize>,
@@ -217,6 +302,7 @@ impl Assistant {
             usage: None,
             suggestion: None,
             attachments: Vec::new(),
+            viewing: None,
             history: Vec::new(),
             history_pos: None,
             tried_start: false,
@@ -341,16 +427,17 @@ impl Session {
         }
         a.suggestion = None;
         let attachments = std::mem::take(&mut a.attachments);
-        let mut shown = text.clone();
-        for att in &attachments {
-            let icon = if matches!(att.part, Part::Image(_)) {
-                "🖼"
-            } else {
-                "📄"
-            };
-            shown.push_str(&format!("\n{icon} {}", att.name));
+        if !text.is_empty() {
+            a.items.push(Item::User(text.clone()));
         }
-        a.items.push(Item::User(shown.trim().to_string()));
+        if !attachments.is_empty() {
+            a.items.push(Item::Attachments(
+                attachments
+                    .iter()
+                    .map(|att| (att.name.clone(), att.preview.clone()))
+                    .collect(),
+            ));
+        }
         if !text.is_empty() {
             a.history.push(text.clone());
         }
@@ -402,35 +489,36 @@ impl Session {
 
     /// 添加附件：图片，或 UTF-8 文本文件
     pub fn assistant_attach(&mut self, path: &std::path::Path) {
-        match read_attachment(path) {
+        let ctx = self.assistant.repaint.clone();
+        match read_attachment(path, ctx.as_ref()) {
             Ok(att) => self.assistant.attachments.push(att),
             Err(e) => self.toast(ToastKind::Error, e),
         }
     }
 
-    /// 把剪贴板里的内容放进附件：优先是复制的文件，其次是图片。
-    /// 剪贴板里只有文字时返回 `false`，由输入框按普通文字粘贴。
-    pub fn assistant_paste_clipboard(&mut self) -> bool {
+    /// 剪贴板里是复制的文件（如在 Finder 里复制）时把它们加为附件。
+    /// 不是文件时返回 `false`。
+    pub fn assistant_paste_files(&mut self) -> bool {
         let Ok(mut clipboard) = arboard::Clipboard::new() else {
             return false;
         };
-        if let Ok(files) = clipboard.get().file_list() {
-            if !files.is_empty() {
+        match clipboard.get().file_list() {
+            Ok(files) if !files.is_empty() => {
                 for file in files {
                     self.assistant_attach(&file);
                 }
-                return true;
-            }
-        }
-        match clipboard.get_image() {
-            Ok(image) => {
-                match png_attachment(image.width, image.height, &image.bytes) {
-                    Ok(att) => self.assistant.attachments.push(att),
-                    Err(e) => self.toast(ToastKind::Error, e),
-                }
                 true
             }
-            Err(_) => false,
+            _ => false,
+        }
+    }
+
+    /// 粘贴的图片（截图等）加为附件
+    pub fn assistant_attach_image(&mut self, image: &eframe::egui::ColorImage) {
+        let ctx = self.assistant.repaint.clone();
+        match color_image_attachment(image, ctx.as_ref()) {
+            Ok(att) => self.assistant.attachments.push(att),
+            Err(e) => self.toast(ToastKind::Error, e),
         }
     }
 
@@ -766,13 +854,13 @@ mod tests {
         image
             .save_with_format(&png, image::ImageFormat::Png)
             .unwrap();
-        let att = read_attachment(&png).unwrap();
+        let att = read_attachment(&png, None).unwrap();
         assert_eq!(att.name, "shot.PNG");
         assert!(matches!(att.part, Part::Image(i) if i.mime == "image/png" && !i.data.is_empty()));
 
         let log = dir.join("error.log");
         std::fs::write(&log, "line 1\n行 2\n").unwrap();
-        let att = read_attachment(&log).unwrap();
+        let att = read_attachment(&log, None).unwrap();
         assert!(
             matches!(&att.part, Part::File { name, text } if name == "error.log" && text.contains("行 2"))
         );
@@ -780,18 +868,54 @@ mod tests {
         // 二进制、过大的文本和文件夹都不接受
         let bin = dir.join("data.bin");
         std::fs::write(&bin, [0u8, 159, 146, 150]).unwrap();
-        assert!(read_attachment(&bin).is_err());
+        assert!(read_attachment(&bin, None).is_err());
         let big = dir.join("big.txt");
         std::fs::write(&big, vec![b'a'; 300 * 1024]).unwrap();
-        assert!(read_attachment(&big).is_err());
-        assert!(read_attachment(&dir).is_err());
+        assert!(read_attachment(&big, None).is_err());
+        assert!(read_attachment(&dir, None).is_err());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn image_attachments_get_a_downscaled_preview() {
+        let ctx = eframe::egui::Context::default();
+        let none = png_attachment(2, 2, &[255u8; 16], None).unwrap();
+        assert!(none.preview.is_none());
+        let small = png_attachment(2, 2, &[255u8; 16], Some(&ctx)).unwrap();
+        assert_eq!(small.preview.unwrap().size, [2, 2]);
+        // 大图的预览长边缩到 1280，附件本身（发给模型的）仍按 2048 上限处理
+        let big = vec![120u8; 3000 * 1500 * 4];
+        let att = png_attachment(3000, 1500, &big, Some(&ctx)).unwrap();
+        assert_eq!(att.preview.unwrap().size, [1280, 640]);
+        // 文本文件没有预览
+        let dir = temp_dir();
+        let log = dir.join("a.log");
+        std::fs::write(&log, "x").unwrap();
+        assert!(read_attachment(&log, Some(&ctx)).unwrap().preview.is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn pasted_color_images_become_png_attachments() {
+        let image = eframe::egui::ColorImage::new(
+            [3, 2],
+            vec![eframe::egui::Color32::from_rgb(10, 20, 30); 6],
+        );
+        let att = color_image_attachment(&image, None).unwrap();
+        let Part::Image(img) = att.part else { panic!() };
+        use base64::Engine as _;
+        let png = base64::engine::general_purpose::STANDARD
+            .decode(img.data)
+            .unwrap();
+        let decoded = image::load_from_memory(&png).unwrap().to_rgba8();
+        assert_eq!(decoded.dimensions(), (3, 2));
+        assert_eq!(decoded.get_pixel(0, 0).0, [10, 20, 30, 255]);
     }
 
     #[test]
     fn clipboard_pixels_are_encoded_as_png() {
         let rgba: Vec<u8> = (0..4 * 3 * 4).map(|i| i as u8).collect();
-        let att = png_attachment(4, 3, &rgba).unwrap();
+        let att = png_attachment(4, 3, &rgba, None).unwrap();
         let Part::Image(image) = att.part else {
             panic!()
         };
@@ -805,7 +929,7 @@ mod tests {
         assert_eq!(decoded.as_raw(), &rgba);
         // 超大的截图缩小后再发送
         let big = vec![200u8; 3126 * 1786 * 4];
-        let att = png_attachment(3126, 1786, &big).unwrap();
+        let att = png_attachment(3126, 1786, &big, None).unwrap();
         let Part::Image(image) = att.part else {
             panic!()
         };
@@ -818,6 +942,6 @@ mod tests {
             .dimensions();
         assert_eq!((w, h), (2048, 1170));
         // 像素数据与尺寸对不上时报错，不 panic
-        assert!(png_attachment(10, 10, &rgba).is_err());
+        assert!(png_attachment(10, 10, &rgba, None).is_err());
     }
 }

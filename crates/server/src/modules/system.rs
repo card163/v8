@@ -36,6 +36,14 @@ async fn init_unit(name: &str) -> Option<Unit> {
     })
 }
 
+/// 该用 init.d 脚本而不是 systemd 单元吗。
+/// 没有单元，或者单元只是 systemd 从 init.d 脚本自动生成的包装
+/// （`/run/systemd/generator*`）时——宝塔用脚本直接启动服务，systemd 并不知道它在运行，
+/// 包装单元永远显示“未运行”，按它启停还会再起一个进程。
+fn prefer_init(load_state: &str, fragment_path: &str) -> bool {
+    load_state != "loaded" || fragment_path.starts_with("/run/systemd/generator")
+}
+
 /// 按顺序查找第一个存在的 systemd 服务（宝塔上回退到 init.d 脚本）
 pub async fn find_unit<S: AsRef<str>>(names: &[S]) -> Option<Unit> {
     for candidate in names {
@@ -48,7 +56,7 @@ pub async fn find_unit<S: AsRef<str>>(names: &[S]) -> Option<Unit> {
         };
         let args = [
             "show",
-            "--property=Id,LoadState,ActiveState,UnitFileState",
+            "--property=Id,LoadState,ActiveState,UnitFileState,FragmentPath",
             service.as_str(),
         ];
         let out = exec::run("systemctl", &args, QUERY_TIMEOUT).await.ok();
@@ -66,7 +74,7 @@ pub async fn find_unit<S: AsRef<str>>(names: &[S]) -> Option<Unit> {
                 .unwrap_or("")
                 .to_string()
         };
-        if get("LoadState") != "loaded" {
+        if prefer_init(&get("LoadState"), &get("FragmentPath")) {
             if let Some(unit) = init_unit(candidate).await {
                 return Some(unit);
             }
@@ -219,6 +227,22 @@ pub async fn info() -> Result<SystemInfo> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generated_sysv_wrappers_defer_to_the_init_script() {
+        // 宝塔服务器上实测：nginx.service 是 systemd 从 /etc/init.d/nginx 生成的，永远是 inactive
+        assert!(prefer_init(
+            "loaded",
+            "/run/systemd/generator.late/nginx.service"
+        ));
+        assert!(prefer_init("not-found", ""));
+        // 真正的 systemd 单元不受影响
+        assert!(!prefer_init(
+            "loaded",
+            "/usr/lib/systemd/system/nginx.service"
+        ));
+        assert!(!prefer_init("loaded", "/etc/systemd/system/docker.service"));
+    }
 
     #[test]
     fn parsers() {
