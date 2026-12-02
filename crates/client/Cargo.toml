@@ -22,6 +22,10 @@ sha2 = "0.11.3"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "time", "sync", "io-util", "macros", "process"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "logging"] }
 
+# 嵌入 Windows 应用图标
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"
+
 # 端到端测试需要在进程内启动服务端（服务端仅支持类 Unix 系统）
 [target.'cfg(unix)'.dev-dependencies]
 opsd = { path = "../server" }
