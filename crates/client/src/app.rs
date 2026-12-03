@@ -374,6 +374,9 @@ pub struct Session {
     pub client: Client,
     pub address: String,
     pub username: String,
+    /// 服务器名称与色标，用于没有头像时的图标
+    pub name: String,
+    pub color: u8,
     /// 账户头像（裁剪后的图片）与它的纹理
     pub assistant: crate::assistant::Assistant,
     /// ACP 代理服务：把本机 agent 提供给其他客户端
@@ -418,6 +421,8 @@ pub struct Session {
     pub switcher_open: bool,
     /// 退出登录后要切换到的已保存服务器（`profiles` 序号）
     pub switch_to: Option<usize>,
+    /// 切换后停在登录页（编辑服务器信息），不自动登录
+    pub switch_edit: bool,
     pub quit: bool,
 }
 
@@ -427,6 +432,8 @@ impl Session {
             client,
             address: profile.address.clone(),
             username: profile.username.clone(),
+            name: profile.name.clone(),
+            color: profile.color,
             assistant: crate::assistant::Assistant::new(),
             acp_proxy,
             avatar: crate::avatar::load(&profile.address, &profile.username),
@@ -458,6 +465,7 @@ impl Session {
             logout: false,
             switcher_open: false,
             switch_to: None,
+            switch_edit: false,
             quit: false,
         }
     }
@@ -1469,6 +1477,8 @@ pub struct App {
     generation: u64,
     pub profiles: Vec<Profile>,
     pub vault: crate::vault::Vault,
+    /// 登录页服务器列表下方的提示（导入导出结果）：是否成功与文字
+    pub list_note: Option<(bool, String)>,
     /// 服务器列表里的头像纹理
     pub profile_icons: HashMap<String, Option<egui::TextureHandle>>,
     pub theme: egui::ThemePreference,
@@ -1508,6 +1518,7 @@ impl App {
             generation: 0,
             profiles: profiles::load(),
             vault: crate::vault::Vault::load(),
+            list_note: None,
             profile_icons: HashMap::new(),
             theme,
             login: LoginForm::default(),
@@ -1648,6 +1659,14 @@ impl App {
             .get(self.login.address.trim(), self.login.username.trim())
         {
             self.login.password = pw;
+        }
+    }
+
+    /// 拖动排序后保存
+    pub fn reorder_profile(&mut self, from: usize, to: usize) {
+        profiles::move_profile(&mut self.profiles, from, to);
+        if let Err(e) = profiles::save(&self.profiles) {
+            self.login.error = Some(tf!("无法保存连接记录: {}", e));
         }
     }
 

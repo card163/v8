@@ -1168,3 +1168,12 @@ agent 名称（可选）	agent 名稱（選填）	Agent name (optional)	agent �
 数据损坏	資料損毀	Data is corrupted	データが破損しています	데이터가 손상되었습니다
 解密失败	解密失敗	Decryption failed	復号に失敗しました	복호화 실패
 尚未解锁	尚未解鎖	Not unlocked yet	まだロック解除されていません	아직 잠금 해제되지 않았습니다
+返回登录页修改此服务器的信息	返回登入頁修改此伺服器的資訊	Go back to the login page to edit this server	ログイン画面に戻ってこのサーバーの情報を編集	로그인 화면으로 돌아가 이 서버 정보 수정
+导入…	匯入…	Import…	インポート…	가져오기…
+导出…	匯出…	Export…	エクスポート…	내보내기…
+已导入 {} 个新服务器	已匯入 {} 個新伺服器	Imported {} new servers	新しいサーバーを {} 件インポートしました	새 서버 {}개를 가져왔습니다
+导入失败: {}	匯入失敗: {}	Import failed: {}	インポートに失敗しました: {}	가져오기 실패: {}
+导出为 JSON 文件，不包含密码	匯出為 JSON 檔案，不包含密碼	Export to a JSON file (passwords not included)	JSON ファイルにエクスポート（パスワードは含まれません）	JSON 파일로 내보내기(비밀번호 제외)
+已导出 {} 个服务器	已匯出 {} 個伺服器	Exported {} servers	サーバーを {} 件エクスポートしました	서버 {}개를 내보냈습니다
+导出失败: {}	匯出失敗: {}	Export failed: {}	エクスポートに失敗しました: {}	내보내기 실패: {}
+不是有效的服务器列表文件	不是有效的伺服器清單檔案	Not a valid server list file	有効なサーバー一覧ファイルではありません	올바른 서버 목록 파일이 아닙니다

@@ -103,7 +103,7 @@ pub(super) fn profile_text(p: &profiles::Profile) -> String {
 
 /// 左侧：品牌与按分组折叠的服务器列表
 fn servers(app: &mut App, ui: &mut Ui) {
-    let (mut chosen, mut forget) = (None, None);
+    let (mut chosen, mut forget, mut reorder) = (None, None, None);
     ui.horizontal(|ui| {
         ui.add_space(16.0);
         widgets::logo(ui, 28.0);
@@ -115,7 +115,22 @@ fn servers(app: &mut App, ui: &mut Ui) {
             }
         });
     });
-    ui.add_space(8.0);
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.add_space(16.0);
+        if let Some(note) = super::switcher::list_tools(ui, &mut app.profiles) {
+            app.list_note = Some(note);
+        }
+    });
+    if let Some((ok, text)) = &app.list_note {
+        let p = palette(ui);
+        let color = if *ok { p.ok } else { p.bad };
+        ui.horizontal_wrapped(|ui| {
+            ui.add_space(16.0);
+            ui.label(RichText::new(text).small().color(color));
+        });
+    }
+    ui.add_space(6.0);
     if app.profiles.is_empty() {
         ui.horizontal_wrapped(|ui| {
             ui.add_space(16.0);
@@ -156,9 +171,12 @@ fn servers(app: &mut App, ui: &mut Ui) {
                                         ui,
                                         profile,
                                         icon.as_ref(),
-                                        selected,
-                                        false,
-                                        None,
+                                        super::switcher::Row {
+                                            index: i,
+                                            current: selected,
+                                            reorder: Some(&mut reorder),
+                                            ..Default::default()
+                                        },
                                     )
                                     .on_hover_text(profile_text(profile));
                                     if response.clicked() && !app.login.busy {
@@ -176,6 +194,9 @@ fn servers(app: &mut App, ui: &mut Ui) {
                     }
                 });
         });
+    if let Some((from, to)) = reorder {
+        app.reorder_profile(from, to);
+    }
     if let Some(i) = chosen {
         app.select_profile(i);
     }
@@ -460,7 +481,16 @@ mod tests {
                             group: profiles::DEFAULT_GROUP.into(),
                             color: 0,
                         };
-                        let r = super::super::switcher::row(ui, &p, None, i == 0, false, None);
+                        let r = super::super::switcher::row(
+                            ui,
+                            &p,
+                            None,
+                            super::super::switcher::Row {
+                                index: i,
+                                current: i == 0,
+                                ..Default::default()
+                            },
+                        );
                         r.context_menu(|ui| {
                             ui.label("menu");
                         });

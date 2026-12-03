@@ -60,10 +60,79 @@ pub fn save(list: &[Profile]) -> Result<()> {
     Ok(())
 }
 
+/// 记住连接过的服务器：已有的原位更新（保留手动排好的顺序），新的排在最前
 pub fn remember(list: &mut Vec<Profile>, profile: Profile) {
-    list.retain(|p| !(p.address == profile.address && p.username == profile.username));
-    list.insert(0, profile);
-    list.truncate(MAX_PROFILES);
+    match list
+        .iter_mut()
+        .find(|p| p.address == profile.address && p.username == profile.username)
+    {
+        Some(old) => *old = profile,
+        None => {
+            list.insert(0, profile);
+            list.truncate(MAX_PROFILES);
+        }
+    }
+}
+
+/// 拖动排序：把 `from` 移到 `to` 的位置（向下拖放在目标之后，向上拖放在目标之前），
+/// 并归入目标所在的分组
+pub fn move_profile(list: &mut Vec<Profile>, from: usize, to: usize) {
+    if from == to || from >= list.len() || to >= list.len() {
+        return;
+    }
+    let group = list[to].group.clone();
+    let mut moved = list.remove(from);
+    moved.group = group;
+    list.insert(to, moved);
+}
+
+#[derive(Serialize, Deserialize)]
+struct Export {
+    version: u32,
+    servers: Vec<Profile>,
+}
+
+/// 导出服务器列表（地址、用户名、指纹、名称、分组、颜色），不含密码
+pub fn export_to(list: &[Profile], path: &std::path::Path) -> Result<()> {
+    let data = serde_json::to_vec_pretty(&Export {
+        version: 1,
+        servers: list.to_vec(),
+    })?;
+    std::fs::write(path, data)?;
+    Ok(())
+}
+
+/// 导入服务器列表：已存在的（地址与用户名相同）跳过，其余追加到末尾。返回新增数量
+pub fn import_from(list: &mut Vec<Profile>, path: &std::path::Path) -> Result<usize> {
+    let data = std::fs::read(path)?;
+    let incoming: Vec<Profile> = match serde_json::from_slice::<Export>(&data) {
+        Ok(file) => file.servers,
+        Err(_) => serde_json::from_slice(&data).context(tr("不是有效的服务器列表文件"))?,
+    };
+    let mut added = 0;
+    for mut p in incoming {
+        p.address = p.address.trim().to_string();
+        p.username = p.username.trim().to_string();
+        if p.address.is_empty() || p.username.is_empty() {
+            continue;
+        }
+        if p.group.trim().is_empty() {
+            p.group = DEFAULT_GROUP.into();
+        }
+        p.color = p.color.min(7);
+        if list
+            .iter()
+            .any(|o| o.address == p.address && o.username == p.username)
+        {
+            continue;
+        }
+        if list.len() >= MAX_PROFILES {
+            break;
+        }
+        list.push(p);
+        added += 1;
+    }
+    Ok(added)
 }
 
 const MAX_PROFILES: usize = 200;
@@ -156,4 +225,60 @@ pub fn save_proxy(proxy: &ProxySettings) -> Result<()> {
     std::io::Write::write_all(&mut options.open(&tmp)?, &serde_json::to_vec(proxy)?)?;
     std::fs::rename(tmp, p)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod list_tests {
+    use super::*;
+
+    fn p(addr: &str, group: &str) -> Profile {
+        Profile {
+            address: addr.into(),
+            username: "admin".into(),
+            fingerprint: String::new(),
+            name: String::new(),
+            group: group.into(),
+            color: 0,
+        }
+    }
+
+    fn order(list: &[Profile]) -> Vec<&str> {
+        list.iter().map(|p| p.address.as_str()).collect()
+    }
+
+    #[test]
+    fn move_down_goes_after_target_and_up_goes_before() {
+        let mut l = vec![p("a", "x"), p("b", "x"), p("c", "y")];
+        move_profile(&mut l, 0, 1);
+        assert_eq!(order(&l), ["b", "a", "c"]);
+        move_profile(&mut l, 2, 0);
+        assert_eq!(order(&l), ["c", "b", "a"]);
+        // 拖到其他分组的行上，归入该分组
+        assert_eq!(l[0].group, "x");
+    }
+
+    #[test]
+    fn remember_keeps_position() {
+        let mut l = vec![p("a", "x"), p("b", "x")];
+        remember(&mut l, p("b", "y"));
+        assert_eq!(order(&l), ["a", "b"]);
+        assert_eq!(l[1].group, "y");
+        remember(&mut l, p("c", "x"));
+        assert_eq!(order(&l), ["c", "a", "b"]);
+    }
+
+    #[test]
+    fn export_then_import_skips_existing() {
+        let dir = std::env::temp_dir().join(format!("v8-profiles-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("s.json");
+        export_to(&[p("a", "x"), p("b", "x")], &file).unwrap();
+        let mut l = vec![p("a", "z")];
+        assert_eq!(import_from(&mut l, &file).unwrap(), 1);
+        assert_eq!(order(&l), ["a", "b"]);
+        assert_eq!(l[0].group, "z");
+        std::fs::write(&file, b"not json").unwrap();
+        assert!(import_from(&mut l, &file).is_err());
+        std::fs::remove_dir_all(dir).ok();
+    }
 }

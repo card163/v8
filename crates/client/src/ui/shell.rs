@@ -379,11 +379,12 @@ pub fn main_screen(app: &mut App, ui: &mut Ui) {
     }
     if s.logout {
         let target = s.switch_to.take();
+        let edit = std::mem::take(&mut s.switch_edit);
         app.disconnect(None);
         if let Some(i) = target {
             app.select_profile(i);
-            // 已保存密码时直接登录
-            if !app.login.password.is_empty() {
+            // 已保存密码时直接登录；点“编辑”则停在登录页修改信息
+            if !edit && !app.login.password.is_empty() {
                 app.connect();
             }
         }

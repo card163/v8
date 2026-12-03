@@ -5,8 +5,8 @@ use super::theme::{self, palette};
 use super::widgets;
 use crate::app::{Page, Session};
 use eframe::egui::{
-    self, accesskit::Role, Align, Align2, CornerRadius, FontId, Frame, Key, Layout, Margin, Rect,
-    Response, Sense, Stroke, StrokeKind, Ui, Vec2, ViewportCommand, WidgetInfo,
+    self, accesskit::Role, Align, CornerRadius, FontId, Frame, Key, Layout, Margin, Rect, Response,
+    Sense, Stroke, StrokeKind, Ui, Vec2, ViewportCommand, WidgetInfo,
 };
 use ops_client::i18n::tr;
 use ops_client::tf;
@@ -152,7 +152,6 @@ fn service_state(s: &Session, page: Page) -> Option<(&'static str, bool)> {
 
 /// 在 `rect` 中绘制账户头像：设置了图片就显示图片，否则是用户名首字母
 pub fn paint_avatar(s: &mut Session, ui: &Ui, rect: Rect) {
-    let p = palette(ui);
     let radius = CornerRadius::same(theme::R_BOX);
     if let Some(texture) = s.avatar_texture(ui.ctx()) {
         let sized = egui::load::SizedTexture::new(texture.id(), rect.size());
@@ -161,20 +160,7 @@ pub fn paint_avatar(s: &mut Session, ui: &Ui, rect: Rect) {
             .paint_at(ui, rect);
         return;
     }
-    ui.painter().rect_filled(rect, radius, p.accent);
-    let initial: String = s
-        .username
-        .chars()
-        .take(1)
-        .flat_map(char::to_uppercase)
-        .collect();
-    ui.painter().text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        initial,
-        theme::bold(19.0),
-        p.on_accent,
-    );
+    super::switcher::paint_initial(ui, rect, &s.name, &s.address, s.color);
 }
 
 /// 账户头像按钮，点击进入账户设置
