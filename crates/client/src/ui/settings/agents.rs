@@ -1,6 +1,7 @@
 //! 设置 → AI 助手：注册支持 ACP（Agent Client Protocol）的 agent。
 
 use super::heading;
+use crate::acp_proxy::Listen;
 use crate::agents::{self, AgentConfig};
 use crate::app::Session;
 use crate::ui::{theme, widgets};
@@ -20,9 +21,63 @@ struct Job {
     result: std::sync::mpsc::Receiver<Result<std::path::PathBuf, String>>,
 }
 
+/// 正在填写的远程 ACP 代理
+#[derive(Default)]
+struct Remote {
+    name: String,
+    address: String,
+    token: String,
+    agent: String,
+    reveal: bool,
+}
+
+impl Remote {
+    fn new() -> Remote {
+        Remote {
+            name: tr("远程 ACP 代理").into(),
+            ..Remote::default()
+        }
+    }
+
+    fn problem(&self) -> Option<&'static str> {
+        if self.name.trim().is_empty() {
+            Some(tr("请填写名称"))
+        } else if self.address.trim().is_empty() {
+            Some(tr("请填写代理地址"))
+        } else {
+            None
+        }
+    }
+
+    /// 用本程序的桥接模式把远程代理伪装成一个本机 agent；令牌放环境变量，不出现在进程参数里
+    fn config(&self) -> Result<AgentConfig, String> {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let address = self.address.trim();
+        let url = if address.contains("://") {
+            address.to_string()
+        } else {
+            format!("ws://{address}")
+        };
+        let mut args = vec![crate::acp_bridge::FLAG, url.as_str()];
+        if !self.agent.trim().is_empty() {
+            args.extend(["--agent", self.agent.trim()]);
+        }
+        let mut config = AgentConfig::new(self.name.trim(), &exe.to_string_lossy(), &args);
+        if !self.token.trim().is_empty() {
+            config.env = vec![(
+                crate::acp_bridge::TOKEN_ENV.to_string(),
+                self.token.trim().to_string(),
+            )];
+        }
+        config.no_mcp = true;
+        Ok(config)
+    }
+}
+
 #[derive(Default)]
 pub struct Form {
     editing: Option<Edit>,
+    remote: Option<Remote>,
     jobs: Vec<Job>,
     /// 最近一次一键配置失败的原因，按 agent id
     errors: std::collections::HashMap<&'static str, String>,
@@ -36,7 +91,9 @@ pub fn show(s: &mut Session, ui: &mut Ui) {
         tr("注册支持 Agent Client Protocol（ACP）的编程助手，如 Claude Code、Codex。助手在本机运行，通过 V8 操作当前服务器；修改服务器的操作会先请你确认。"),
     );
     ui.add_space(10.0);
-    if s.views.settings.agents.editing.is_some() {
+    if s.views.settings.agents.remote.is_some() {
+        remote_form(s, ui);
+    } else if s.views.settings.agents.editing.is_some() {
         form(s, ui);
     } else {
         list(s, ui);
@@ -220,6 +277,9 @@ fn list(s: &mut Session, ui: &mut Ui) {
                 draft: AgentConfig::new("", "", &[]),
             });
         }
+        if widgets::button(ui, tr("远程 ACP 代理…")) {
+            s.views.settings.agents.remote = Some(Remote::new());
+        }
         for preset in agents::presets() {
             if agents.iter().any(|a| a.name == preset.name) {
                 continue;
@@ -233,7 +293,12 @@ fn list(s: &mut Session, ui: &mut Ui) {
         }
     });
     ui.add_space(6.0);
-    widgets::muted(ui, tr("用于其他支持 ACP 的 agent；添加后可以修改。"));
+    widgets::muted(
+        ui,
+        tr("用于其他支持 ACP 的 agent，或连接另一台电脑上 V8 提供的 ACP 代理服务；添加后可以修改。"),
+    );
+    ui.add_space(18.0);
+    proxy_section(s, ui);
     if edit.is_some() {
         s.views.settings.agents.editing = edit;
     }
@@ -321,6 +386,30 @@ fn form(s: &mut Session, ui: &mut Ui) {
         ui,
         tr("环境变量（例如 API 密钥）以明文保存在本机配置目录，仅当前用户可读。"),
     );
+    ui.add_space(10.0);
+
+    ui.label(RichText::new(tr("模型提供商")).font(theme::bold(13.5)));
+    let mut custom = d.provider.is_some();
+    if ui
+        .checkbox(&mut custom, tr("使用自定义模型提供商"))
+        .changed()
+    {
+        d.provider = custom.then(agents::ProviderConfig::default);
+    }
+    if let Some(p) = d.provider.as_mut() {
+        widgets::field(ui, tr("接口地址"), &mut p.url, "https://api.host.com");
+        ui.add_space(6.0);
+        widgets::field(ui, tr("API 密钥（可选）"), &mut p.api_key, "");
+        ui.add_space(6.0);
+        widgets::field(ui, tr("密钥请求头"), &mut p.key_header, "Authorization");
+        ui.add_space(6.0);
+        widgets::muted(
+            ui,
+            tr("请求头为 Authorization 时会自动加上 Bearer 前缀。Codex 使用 OpenAI 兼容接口（地址通常以 /v1 结尾），Claude Code 使用 Anthropic 兼容接口（地址不要带 /v1）。密钥以明文保存在本机配置目录，仅当前用户可读。"),
+        );
+    } else {
+        widgets::muted(ui, tr("不勾选时使用 agent 自带的登录与默认服务。"));
+    }
     ui.add_space(12.0);
 
     let problem = d.problem();
@@ -358,5 +447,201 @@ fn form(s: &mut Session, ui: &mut Ui) {
         }
     } else if !cancel {
         s.views.settings.agents.editing = Some(edit);
+    }
+}
+
+fn listen_label(listen: Listen) -> &'static str {
+    match listen {
+        Listen::Local => tr("仅本机"),
+        Listen::Lan => tr("局域网"),
+        Listen::All => tr("所有网络"),
+        Listen::Custom => tr("指定 IP"),
+    }
+}
+
+/// ACP 代理服务：让其他 ACP 客户端通过 WebSocket 使用本机已配置的 agent
+fn proxy_section(s: &mut Session, ui: &mut Ui) {
+    ui.label(RichText::new(tr("ACP 代理服务")).font(theme::bold(14.0)));
+    widgets::muted(
+        ui,
+        tr("把这里注册的 agent 以 WebSocket 提供给其他 ACP 客户端使用。agent 在这台电脑上运行，服务器由对方客户端自己管理；V8 连接的服务器不会被它操作。需要保持 V8 登录。"),
+    );
+    ui.add_space(6.0);
+    let agents = s.assistant.agents.clone();
+    let h = &mut s.acp_proxy;
+    widgets::card(ui, |ui| {
+        ui.checkbox(&mut h.draft.enabled, tr("启用 ACP 代理服务"));
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.label(tr("监听范围"));
+            egui::ComboBox::from_id_salt("acp_proxy_listen")
+                .selected_text(listen_label(h.draft.listen))
+                .show_ui(ui, |ui| {
+                    for l in [Listen::Local, Listen::Lan, Listen::All, Listen::Custom] {
+                        ui.selectable_value(&mut h.draft.listen, l, listen_label(l));
+                    }
+                });
+            ui.label(tr("端口"));
+            ui.add(egui::DragValue::new(&mut h.draft.port).range(1..=65535));
+        });
+        if h.draft.listen == Listen::Custom {
+            ui.add_space(4.0);
+            widgets::field(ui, tr("监听 IP"), &mut h.draft.custom_ip, "192.168.1.8");
+        }
+        ui.add_space(4.0);
+        match h.draft.listen {
+            Listen::Local => {
+                widgets::muted(ui, tr("只有这台电脑上的程序能连接。"));
+            }
+            Listen::Lan => {
+                widgets::muted(ui, tr("只接受局域网与本机的连接，外网来源会被拒绝。"));
+            }
+            Listen::All => {
+                widgets::status(
+                    ui,
+                    widgets::Tone::Warn,
+                    tr("任何网络都能访问，持有令牌即可操作服务器；建议只在受信网络使用，并定期更换令牌。"),
+                );
+            }
+            Listen::Custom => {
+                widgets::muted(ui, tr("只监听这个本机 IP。"));
+            }
+        }
+        ui.add_space(6.0);
+        widgets::password(ui, tr("访问令牌"), &mut h.draft.token, h.reveal_token);
+        ui.horizontal(|ui| {
+            let label = if h.reveal_token {
+                tr("隐藏")
+            } else {
+                tr("显示")
+            };
+            if widgets::button(ui, label) {
+                h.reveal_token = !h.reveal_token;
+            }
+            if widgets::button(ui, tr("重新生成")) {
+                h.draft.token = crate::mcp::token();
+            }
+        });
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.label(tr("默认 agent"));
+            let name = agents
+                .iter()
+                .find(|a| a.id == h.draft.agent)
+                .or(agents.first())
+                .map_or_else(String::new, |a| a.name.clone());
+            egui::ComboBox::from_id_salt("acp_proxy_agent")
+                .selected_text(name)
+                .show_ui(ui, |ui| {
+                    for a in &agents {
+                        ui.selectable_value(&mut h.draft.agent, a.id.clone(), &a.name);
+                    }
+                });
+        });
+        ui.add_space(8.0);
+        let problem = h.draft.problem();
+        let changed = h.draft != h.settings;
+        ui.horizontal(|ui| {
+            if widgets::primary(ui, tr("应用"), changed && problem.is_none()) {
+                if let Err(e) = h.apply() {
+                    h.error = Some(format!("{e:#}"));
+                }
+            }
+            if let Some(p) = &problem {
+                widgets::muted(ui, p.as_str());
+            }
+        });
+    });
+    ui.add_space(6.0);
+    if let Some(service) = &h.service {
+        let clients = service.clients.load(std::sync::atomic::Ordering::Relaxed);
+        widgets::status(
+            ui,
+            widgets::Tone::Ok,
+            &tf!("正在监听 {}，已连接 {} 个客户端", service.addr, clients),
+        );
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_secs(1));
+        ui.add_space(4.0);
+        widgets::muted(ui, tr("其他客户端的连接地址（令牌放在 token 参数里，也可用 Authorization: Bearer 请求头）："));
+        for url in h.settings.urls() {
+            let full = format!("{url}/?token={}", h.settings.token);
+            ui.horizontal(|ui| {
+                ui.monospace(format!("{url}/?token=…"));
+                if widgets::button(ui, tr("复制")) {
+                    ui.ctx().copy_text(full);
+                }
+            });
+        }
+        widgets::muted(
+            ui,
+            tr("多个 agent 时可加 &agent=名称 指定；不加则用默认 agent。"),
+        );
+    } else if let Some(e) = &h.error {
+        widgets::status(ui, widgets::Tone::Bad, e);
+    } else if h.settings.enabled {
+        widgets::muted(ui, tr("正在启动…"));
+    } else {
+        widgets::muted(ui, tr("未启用"));
+    }
+}
+
+/// 连接另一台电脑上 V8 提供的 ACP 代理服务
+fn remote_form(s: &mut Session, ui: &mut Ui) {
+    let Some(r) = s.views.settings.agents.remote.as_mut() else {
+        return;
+    };
+    ui.label(RichText::new(tr("远程 ACP 代理")).font(theme::bold(14.0)));
+    widgets::muted(
+        ui,
+        tr("填写对方 V8 设置页里显示的地址与令牌。agent 在对方电脑上运行，命令和文件操作仍由这里的 V8 在当前服务器上执行。"),
+    );
+    ui.add_space(8.0);
+    widgets::field(ui, tr("名称"), &mut r.name, "Codex @ office");
+    ui.add_space(6.0);
+    widgets::field(ui, tr("代理地址"), &mut r.address, "192.168.1.8:8765");
+    ui.add_space(6.0);
+    widgets::password(ui, tr("访问令牌"), &mut r.token, r.reveal);
+    if widgets::button(ui, if r.reveal { tr("隐藏") } else { tr("显示") }) {
+        r.reveal = !r.reveal;
+    }
+    ui.add_space(6.0);
+    widgets::field(ui, tr("agent 名称（可选）"), &mut r.agent, "Codex");
+    widgets::muted(
+        ui,
+        tr("对方有多个 agent 时填写；留空使用对方的默认 agent。"),
+    );
+    ui.add_space(6.0);
+    widgets::muted(
+        ui,
+        tr("令牌保存在本机配置目录，仅当前用户可读。连接不加密，跨网络请先建立 VPN 或 SSH 隧道。"),
+    );
+    ui.add_space(12.0);
+    let problem = r.problem();
+    let (mut save, mut cancel) = (false, false);
+    ui.horizontal(|ui| {
+        save = widgets::primary(ui, tr("添加"), problem.is_none());
+        cancel = widgets::button(ui, tr("取消"));
+    });
+    if let Some(p) = problem {
+        widgets::muted(ui, p);
+    }
+    if save {
+        let Some(r) = s.views.settings.agents.remote.take() else {
+            return;
+        };
+        match r.config() {
+            Ok(config) => {
+                let mut list = s.assistant.agents.clone();
+                list.push(config);
+                s.save_agents(list);
+            }
+            Err(e) => {
+                s.views.settings.agents.remote = Some(r);
+                s.toast(crate::app::ToastKind::Error, e);
+            }
+        }
+    } else if cancel {
+        s.views.settings.agents.remote = None;
     }
 }

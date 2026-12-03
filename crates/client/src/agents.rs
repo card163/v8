@@ -18,6 +18,58 @@ pub struct AgentConfig {
     pub args: Vec<String>,
     #[serde(default)]
     pub env: Vec<(String, String)>,
+    /// 自定义模型提供商（通过 ACP 的 `providers/set` 交给 agent）；为空则用 agent 自带的登录与默认服务
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<ProviderConfig>,
+    /// 不挂 V8 的 MCP 服务器工具：agent 不在本机运行（如远程 ACP 代理）时，它连不上本机的 MCP 服务，
+    /// 只能通过 ACP 的终端与文件请求操作服务器
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_mcp: bool,
+}
+
+/// 自定义模型提供商：接口地址与密钥
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProviderConfig {
+    pub url: String,
+    #[serde(default)]
+    pub api_key: String,
+    /// 携带密钥的请求头；为 Authorization 时自动加 `Bearer ` 前缀
+    #[serde(default = "default_key_header")]
+    pub key_header: String,
+}
+
+fn default_key_header() -> String {
+    "Authorization".into()
+}
+
+impl Default for ProviderConfig {
+    fn default() -> Self {
+        ProviderConfig {
+            url: String::new(),
+            api_key: String::new(),
+            key_header: default_key_header(),
+        }
+    }
+}
+
+impl ProviderConfig {
+    /// `providers/set` 的请求头；没有密钥时为空
+    pub fn headers(&self) -> serde_json::Map<String, serde_json::Value> {
+        let mut map = serde_json::Map::new();
+        let key = self.api_key.trim();
+        let name = self.key_header.trim();
+        if !key.is_empty() && !name.is_empty() {
+            let value = if name.eq_ignore_ascii_case("authorization")
+                && !key.to_ascii_lowercase().starts_with("bearer ")
+            {
+                format!("Bearer {key}")
+            } else {
+                key.to_string()
+            };
+            map.insert(name.into(), value.into());
+        }
+        map
+    }
 }
 
 impl AgentConfig {
@@ -63,6 +115,11 @@ impl AgentConfig {
             .any(|(k, _)| k.trim().is_empty() || k.contains('='))
         {
             Some(tr("环境变量名称无效"))
+        } else if self.provider.as_ref().is_some_and(|p| {
+            let url = p.url.trim();
+            !(url.starts_with("http://") || url.starts_with("https://"))
+        }) {
+            Some(tr("模型提供商的地址需以 http:// 或 https:// 开头"))
         } else {
             None
         }
@@ -328,6 +385,23 @@ pub fn install(spec: &Spec) -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn provider_headers_add_bearer_for_authorization() {
+        let mut p = ProviderConfig {
+            url: "https://x".into(),
+            api_key: "sk-1".into(),
+            key_header: "Authorization".into(),
+        };
+        assert_eq!(p.headers()["Authorization"], "Bearer sk-1");
+        p.api_key = "Bearer sk-2".into();
+        assert_eq!(p.headers()["Authorization"], "Bearer sk-2");
+        p.key_header = "x-api-key".into();
+        p.api_key = "sk-3".into();
+        assert_eq!(p.headers()["x-api-key"], "sk-3");
+        p.api_key = " ".into();
+        assert!(p.headers().is_empty());
+    }
 
     #[test]
     fn interpreter_runs_the_executable_as_argument() {

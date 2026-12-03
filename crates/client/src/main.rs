@@ -2,6 +2,8 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod acp;
+mod acp_bridge;
+mod acp_proxy;
 mod agents;
 mod app;
 mod assistant;
@@ -23,6 +25,10 @@ fn window_icon() -> egui::IconData {
 }
 
 fn main() -> eframe::Result {
+    // `ops-client --acp-bridge …`：不开窗口，只把标准输入输出转成 WebSocket
+    if let Some(code) = acp_bridge::run(&std::env::args().collect::<Vec<_>>()) {
+        std::process::exit(code);
+    }
     // 窗口标题与首帧界面都使用上次选择的语言
     let language = profiles::load_language();
     ops_client::i18n::set(language);

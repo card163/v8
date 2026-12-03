@@ -376,6 +376,8 @@ pub struct Session {
     pub username: String,
     /// 账户头像（裁剪后的图片）与它的纹理
     pub assistant: crate::assistant::Assistant,
+    /// ACP 代理服务：把本机 agent 提供给其他客户端
+    pub acp_proxy: crate::acp_proxy::Host,
     pub avatar: Option<egui::ColorImage>,
     avatar_texture: Option<egui::TextureHandle>,
     pub fingerprint: String,
@@ -422,6 +424,7 @@ impl Session {
             address: profile.address.clone(),
             username: profile.username.clone(),
             assistant: crate::assistant::Assistant::new(),
+            acp_proxy: crate::acp_proxy::Host::new(),
             avatar: crate::avatar::load(&profile.address, &profile.username),
             avatar_texture: None,
             fingerprint: profile.fingerprint.clone(),

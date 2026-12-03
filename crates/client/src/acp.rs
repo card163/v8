@@ -5,6 +5,7 @@
 
 use crate::agents::AgentConfig;
 use crate::mcp;
+use ops_client::i18n::tr;
 use ops_proto::{ExecResult, Request, Response};
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
@@ -401,6 +402,10 @@ enum Pending {
     Prompt,
     SetMode,
     SetConfig,
+    /// 查询 agent 的模型提供商槽位（`providers/list`）
+    ListProviders,
+    /// 应用自定义模型提供商（`providers/set`），完成后才创建会话
+    SetProvider,
 }
 
 /// MCP 工具调用等待的服务器操作
@@ -453,6 +458,10 @@ struct Conn<W> {
     /// 提供给 agent 的 MCP 服务（agent 支持 HTTP MCP 时才使用）
     mcp_server: Option<Value>,
     mcp_http: bool,
+    /// 用户配置的自定义模型提供商
+    provider: Option<crate::agents::ProviderConfig>,
+    /// agent 不在本机运行：不提供 MCP 服务器工具，也不使用 agent 给出的终端工作目录
+    no_mcp: bool,
     /// 登录用的命令：程序、agent 自己的参数、环境变量、工作目录
     launch: (PathBuf, Vec<String>, Vec<(String, String)>, PathBuf),
     login: Option<tokio::task::JoinHandle<()>>,
@@ -534,6 +543,22 @@ impl<W: AsyncWriteExt + Unpin> Conn<W> {
         }
     }
 
+    /// 创建会话；agent 支持 HTTP MCP 时挂上 V8 的服务器工具
+    async fn new_session(&mut self) -> anyhow::Result<()> {
+        let cwd = self.local_cwd.clone();
+        let params = match (&self.mcp_server, self.mcp_http && !self.no_mcp) {
+            // agent 自带的本机工具会操作这台电脑：改用 V8 的服务器工具
+            (Some(server), true) => json!({
+                "cwd": cwd,
+                "mcpServers": [server],
+                "_meta": {"claudeCode": {"options": {"disallowedTools": LOCAL_TOOLS}}},
+            }),
+            _ => json!({"cwd": cwd, "mcpServers": []}),
+        };
+        self.request("session/new", params, Pending::NewSession)
+            .await
+    }
+
     async fn on_response(&mut self, id: &Value, message: &Value) -> anyhow::Result<()> {
         let Some(kind) = id.as_u64().and_then(|n| self.pending.remove(&n)) else {
             return Ok(());
@@ -565,19 +590,47 @@ impl<W: AsyncWriteExt + Unpin> Conn<W> {
                 self.mcp_http = result["agentCapabilities"]["mcpCapabilities"]["http"]
                     .as_bool()
                     .unwrap_or(false);
-                let cwd = self.local_cwd.clone();
-                let params = match (&self.mcp_server, self.mcp_http) {
-                    // agent 自带的本机工具会操作这台电脑：改用 V8 的服务器工具
-                    (Some(server), true) => json!({
-                        "cwd": cwd,
-                        "mcpServers": [server],
-                        "_meta": {"claudeCode": {"options": {"disallowedTools": LOCAL_TOOLS}}},
-                    }),
-                    _ => json!({"cwd": cwd, "mcpServers": []}),
+                let has_providers = result["agentCapabilities"]["providers"].is_object();
+                if self.provider.is_some() {
+                    if !has_providers {
+                        self.emit(Event::Error(tr("这个 agent 不支持自定义模型提供商").into()));
+                        return Ok(());
+                    }
+                    self.request("providers/list", json!({}), Pending::ListProviders)
+                        .await?;
+                } else {
+                    self.new_session().await?;
+                }
+            }
+            Pending::ListProviders => {
+                let Some(provider) = self.provider.clone() else {
+                    return Ok(());
                 };
-                self.request("session/new", params, Pending::NewSession)
+                // 取 agent 的第一个提供商槽位，协议优先用常见的 anthropic / openai
+                let slot = result["providers"].as_array().and_then(|list| list.first());
+                let id = slot.and_then(|p| p["providerId"].as_str());
+                let supported: Vec<&str> = slot
+                    .and_then(|p| p["supported"].as_array())
+                    .map(|a| a.iter().filter_map(Value::as_str).collect())
+                    .unwrap_or_default();
+                let api = ["anthropic", "openai"]
+                    .into_iter()
+                    .find(|a| supported.contains(a))
+                    .or_else(|| supported.first().copied());
+                let (Some(id), Some(api)) = (id, api) else {
+                    self.emit(Event::Error(tr("这个 agent 没有可配置的模型提供商").into()));
+                    return Ok(());
+                };
+                let params = json!({
+                    "providerId": id,
+                    "apiType": api,
+                    "baseUrl": provider.url.trim(),
+                    "headers": provider.headers(),
+                });
+                self.request("providers/set", params, Pending::SetProvider)
                     .await?;
             }
+            Pending::SetProvider => self.new_session().await?,
             Pending::NewSession => {
                 self.session = result["sessionId"].as_str().map(str::to_string);
                 if self.session.is_none() {
@@ -681,7 +734,7 @@ impl<W: AsyncWriteExt + Unpin> Conn<W> {
                 // agent 的工作目录是本机路径，不属于服务器
                 let cwd = params["cwd"]
                     .as_str()
-                    .filter(|c| !c.is_empty() && !c.starts_with(&self.local_cwd))
+                    .filter(|c| !self.no_mcp && !c.is_empty() && !c.starts_with(&self.local_cwd))
                     .map(str::to_string);
                 self.next_terminal += 1;
                 let terminal = format!("term-{}", self.next_terminal);
@@ -1092,6 +1145,35 @@ fn no_proxy_with_loopback() -> String {
     hosts.join(",")
 }
 
+/// 启动 agent 子进程（标准输入输出为管道）
+pub(crate) fn spawn_agent(
+    config: &AgentConfig,
+    cwd: &std::path::Path,
+) -> anyhow::Result<tokio::process::Child> {
+    use anyhow::Context as _;
+    let (program, args) = config.command();
+    let path = crate::agents::search_path();
+    let mut process = Process::new(crate::agents::resolve(&program, &path));
+    process
+        .args(args)
+        .env("NO_PROXY", no_proxy_with_loopback())
+        .env("no_proxy", no_proxy_with_loopback())
+        .envs(config.env.iter().cloned())
+        .env("PATH", &path)
+        .current_dir(cwd)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    // 用户在环境变量里指定了 PATH 时以用户的为准
+    if let Some((_, value)) = config.env.iter().find(|(k, _)| k == "PATH") {
+        process.env("PATH", value);
+    }
+    process
+        .spawn()
+        .with_context(|| ops_client::tf!("无法启动 {}", program))
+}
+
 async fn run(
     config: AgentConfig,
     cwd: PathBuf,
@@ -1103,25 +1185,7 @@ async fn run(
     let (program, args) = config.command();
     let args_for_login = args.clone();
     let path = crate::agents::search_path();
-    let mut process = Process::new(crate::agents::resolve(&program, &path));
-    process
-        .args(args)
-        .env("NO_PROXY", no_proxy_with_loopback())
-        .env("no_proxy", no_proxy_with_loopback())
-        .envs(config.env.iter().cloned())
-        .env("PATH", &path)
-        .current_dir(&cwd)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    // 用户在环境变量里指定了 PATH 时以用户的为准
-    if let Some((_, value)) = config.env.iter().find(|(k, _)| k == "PATH") {
-        process.env("PATH", value);
-    }
-    let mut child = process
-        .spawn()
-        .with_context(|| ops_client::tf!("无法启动 {}", program))?;
+    let mut child = spawn_agent(&config, &cwd)?;
     let stdin = child.stdin.take().context("stdin")?;
     let stdout = child.stdout.take().context("stdout")?;
     let stderr = child.stderr.take().context("stderr")?;
@@ -1155,6 +1219,8 @@ async fn run(
         auth_methods: Vec::new(),
         mcp_server: bridge.as_ref().map(mcp::Bridge::server),
         mcp_http: false,
+        provider: config.provider.clone(),
+        no_mcp: config.no_mcp,
         launch: (
             crate::agents::resolve(&program, &path),
             args_for_login,

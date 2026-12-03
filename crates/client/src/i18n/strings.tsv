@@ -1061,7 +1061,6 @@ AI 请求在服务器上执行	AI 請求在伺服器上執行	The AI wants to ru
 未检测到登录信息，首次使用前请在终端运行 {} 登录	未偵測到登入資訊，首次使用前請在終端機執行 {} 登入	No sign-in information found. Run {} in a terminal to sign in before first use.	ログイン情報が見つかりません。初回利用前にターミナルで {} を実行してログインしてください。	로그인 정보를 찾을 수 없습니다. 처음 사용하기 전에 터미널에서 {}을(를) 실행해 로그인하세요.
 {} 已配置	{} 已設定	{} configured	{} を設定しました	{} 설정됨
 已注册的 Agent	已註冊的 Agent	Registered agents	登録済みの Agent	등록된 Agent
-用于其他支持 ACP 的 agent；添加后可以修改。	用於其他支援 ACP 的 agent；新增後可以修改。	For other ACP-compatible agents. You can edit them after adding.	ACP 対応のその他の agent 用です。追加後に編集できます。	ACP를 지원하는 다른 agent용입니다. 추가한 뒤 수정할 수 있습니다.
 npm 安装失败：{}	npm 安裝失敗：{}	npm install failed: {}	npm のインストールに失敗しました：{}	npm 설치 실패: {}
 未找到 npm，请先安装 Node.js	未找到 npm，請先安裝 Node.js	npm was not found. Install Node.js first.	npm が見つかりません。先に Node.js をインストールしてください。	npm을 찾을 수 없습니다. 먼저 Node.js를 설치하세요.
 无法运行 npm	無法執行 npm	Cannot run npm	npm を実行できません	npm을 실행할 수 없습니다
@@ -1106,3 +1105,46 @@ Tab 采用建议	Tab 採用建議	Tab to use suggestion	Tab で提案を使用	T
 备份数据库 {}？	備份資料庫 {}？	Back up database {}?	データベース {} をバックアップしますか？	데이터베이스 {}을(를) 백업할까요?
 将导出数据库 {} 并压缩保存到服务器的备份目录。数据库较大时需要一些时间和磁盘空间，导出期间数据库的读取负载会增加。	將匯出資料庫 {} 並壓縮儲存到伺服器的備份目錄。資料庫較大時需要一些時間和磁碟空間，匯出期間資料庫的讀取負載會增加。	Database {} will be exported, compressed and saved to the server's backup folder. Large databases take time and disk space, and read load on the database increases while it runs.	データベース {} をエクスポートして圧縮し、サーバーのバックアップフォルダーに保存します。大きなデータベースでは時間とディスク容量が必要で、実行中は読み取り負荷が増えます。	데이터베이스 {}을(를) 내보내 압축한 뒤 서버의 백업 폴더에 저장합니다. 큰 데이터베이스는 시간과 디스크 공간이 필요하며 실행 중에는 읽기 부하가 늘어납니다.
 开始备份	開始備份	Start backup	バックアップを開始	백업 시작
+这个 agent 不支持自定义模型提供商	這個 agent 不支援自訂模型提供者	This agent does not support custom model providers	この agent はカスタムモデルプロバイダーに対応していません	이 agent는 사용자 지정 모델 제공자를 지원하지 않습니다
+这个 agent 没有可配置的模型提供商	這個 agent 沒有可設定的模型提供者	This agent has no configurable model provider	この agent には設定可能なモデルプロバイダーがありません	이 agent에는 설정할 수 있는 모델 제공자가 없습니다
+模型提供商的地址需以 http:// 或 https:// 开头	模型提供者的位址需以 http:// 或 https:// 開頭	The model provider URL must start with http:// or https://	モデルプロバイダーの URL は http:// または https:// で始めてください	모델 제공자 주소는 http:// 또는 https://로 시작해야 합니다
+模型提供商	模型提供者	Model provider	モデルプロバイダー	모델 제공자
+使用自定义模型提供商	使用自訂模型提供者	Use a custom model provider	カスタムモデルプロバイダーを使う	사용자 지정 모델 제공자 사용
+接口地址	介面位址	URL	URL	URL
+API 密钥（可选）	API 金鑰（選填）	API key (optional)	API キー（任意）	API 키(선택)
+密钥请求头	金鑰請求標頭	API key header	API キーのヘッダー	API 키 헤더
+请求头为 Authorization 时会自动加上 Bearer 前缀。Codex 使用 OpenAI 兼容接口（地址通常以 /v1 结尾），Claude Code 使用 Anthropic 兼容接口（地址不要带 /v1）。密钥以明文保存在本机配置目录，仅当前用户可读。	請求標頭為 Authorization 時會自動加上 Bearer 前綴。Codex 使用 OpenAI 相容介面（位址通常以 /v1 結尾），Claude Code 使用 Anthropic 相容介面（位址不要帶 /v1）。金鑰以明文儲存在本機設定目錄，僅目前使用者可讀。	With the Authorization header, the Bearer prefix is added automatically. Codex uses an OpenAI-compatible API (URL usually ends in /v1) and Claude Code an Anthropic-compatible one (no /v1 in the URL). The key is stored in plain text in the local config folder, readable only by the current user.	ヘッダーが Authorization のときは Bearer が自動で付きます。Codex は OpenAI 互換（URL は通常 /v1 で終わる）、Claude Code は Anthropic 互換（URL に /v1 は付けない）の API を使います。キーは平文でローカルの設定フォルダーに保存され、現在のユーザーのみ読み取れます。	헤더가 Authorization이면 Bearer 접두사가 자동으로 붙습니다. Codex는 OpenAI 호환(주소는 보통 /v1로 끝남), Claude Code는 Anthropic 호환(주소에 /v1 붙이지 않음) API를 사용합니다. 키는 로컬 설정 폴더에 평문으로 저장되며 현재 사용자만 읽을 수 있습니다.
+不勾选时使用 agent 自带的登录与默认服务。	不勾選時使用 agent 內建的登入與預設服務。	When unchecked, the agent's own sign-in and default service are used.	チェックしない場合は agent 自身のログインと既定のサービスを使います。	선택하지 않으면 agent 자체 로그인과 기본 서비스를 사용합니다.
+监听 IP 无效	監聽 IP 無效	Invalid listen IP	待ち受け IP が不正です	수신 IP가 올바르지 않습니다
+请填写端口	請填寫連接埠	Enter a port	ポートを入力してください	포트를 입력하세요
+令牌至少 16 个字符	權杖至少 16 個字元	The token needs at least 16 characters	トークンは 16 文字以上にしてください	토큰은 16자 이상이어야 합니다
+仅本机	僅本機	This computer only	このコンピューターのみ	이 컴퓨터만
+局域网	區域網路	Local network	ローカルネットワーク	로컬 네트워크
+所有网络	所有網路	All networks	すべてのネットワーク	모든 네트워크
+指定 IP	指定 IP	Specific IP	IP を指定	IP 지정
+ACP 代理服务	ACP 代理服務	ACP proxy service	ACP プロキシサービス	ACP 프록시 서비스
+把这里注册的 agent 以 WebSocket 提供给其他 ACP 客户端使用。agent 在这台电脑上运行，服务器由对方客户端自己管理；V8 连接的服务器不会被它操作。需要保持 V8 登录。	把這裡註冊的 agent 以 WebSocket 提供給其他 ACP 用戶端使用。agent 在這台電腦上執行，伺服器由對方用戶端自己管理；V8 連線的伺服器不會被它操作。需要保持 V8 登入。	Offer the agents registered here to other ACP clients over WebSocket. The agent runs on this computer and the other client manages its own servers; the server V8 is connected to is not touched. V8 must stay signed in.	ここに登録した agent を WebSocket で他の ACP クライアントに提供します。agent はこのコンピューターで動作し、サーバーは相手クライアントが管理します。V8 が接続しているサーバーは操作されません。V8 にログインしたままにしてください。	여기에 등록한 agent를 WebSocket으로 다른 ACP 클라이언트에 제공합니다. agent는 이 컴퓨터에서 실행되며 서버는 상대 클라이언트가 관리합니다. V8이 연결한 서버는 조작되지 않습니다. V8에 로그인한 상태를 유지해야 합니다.
+启用 ACP 代理服务	啟用 ACP 代理服務	Enable the ACP proxy service	ACP プロキシサービスを有効にする	ACP 프록시 서비스 사용
+监听范围	監聽範圍	Listen on	待ち受け範囲	수신 범위
+监听 IP	監聽 IP	Listen IP	待ち受け IP	수신 IP
+只有这台电脑上的程序能连接。	只有這台電腦上的程式能連線。	Only programs on this computer can connect.	このコンピューター上のプログラムだけが接続できます。	이 컴퓨터의 프로그램만 연결할 수 있습니다.
+只接受局域网与本机的连接，外网来源会被拒绝。	只接受區域網路與本機的連線，外網來源會被拒絕。	Only the local network and this computer are accepted; outside sources are refused.	ローカルネットワークと本機からの接続のみ受け付け、外部からは拒否します。	로컬 네트워크와 이 컴퓨터의 연결만 받고 외부는 거부합니다.
+任何网络都能访问，持有令牌即可操作服务器；建议只在受信网络使用，并定期更换令牌。	任何網路都能存取，持有權杖即可操作伺服器；建議只在受信任的網路使用，並定期更換權杖。	Reachable from any network; anyone with the token can operate the server. Use it only on trusted networks and rotate the token regularly.	どのネットワークからも接続でき、トークンがあればサーバーを操作できます。信頼できるネットワークでのみ使い、トークンを定期的に変更してください。	어느 네트워크에서나 접속할 수 있고 토큰이 있으면 서버를 조작할 수 있습니다. 신뢰할 수 있는 네트워크에서만 사용하고 토큰을 주기적으로 바꾸세요.
+只监听这个本机 IP。	只監聽這個本機 IP。	Listens only on this local IP.	このローカル IP でのみ待ち受けます。	이 로컬 IP에서만 수신합니다.
+访问令牌	存取權杖	Access token	アクセストークン	액세스 토큰
+隐藏	隱藏	Hide	非表示	숨기기
+重新生成	重新產生	Regenerate	再生成	다시 생성
+默认 agent	預設 agent	Default agent	既定の agent	기본 agent
+应用	套用	Apply	適用	적용
+正在监听 {}，已连接 {} 个客户端	正在監聽 {}，已連線 {} 個用戶端	Listening on {}, {} client(s) connected	{} で待ち受け中、{} 件のクライアントが接続中	{}에서 수신 중, 클라이언트 {}개 연결됨
+其他客户端的连接地址（令牌放在 token 参数里，也可用 Authorization: Bearer 请求头）：	其他用戶端的連線位址（權杖放在 token 參數裡，也可用 Authorization: Bearer 請求標頭）：	Address for other clients (put the token in the token parameter, or use an Authorization: Bearer header):	他のクライアントの接続先（トークンは token パラメーター、または Authorization: Bearer ヘッダーで渡します）：	다른 클라이언트의 연결 주소(토큰은 token 매개변수 또는 Authorization: Bearer 헤더로 전달):
+多个 agent 时可加 &agent=名称 指定；不加则用默认 agent。	有多個 agent 時可加 &agent=名稱 指定；不加則使用預設 agent。	With several agents, add &agent=name to pick one; otherwise the default agent is used.	agent が複数ある場合は &agent=名前 で指定できます。省略すると既定の agent を使います。	agent가 여러 개면 &agent=이름으로 지정하세요. 생략하면 기본 agent를 사용합니다.
+远程 ACP 代理	遠端 ACP 代理	Remote ACP proxy	リモート ACP プロキシ	원격 ACP 프록시
+请填写代理地址	請填寫代理位址	Enter the proxy address	プロキシのアドレスを入力してください	프록시 주소를 입력하세요
+远程 ACP 代理…	遠端 ACP 代理…	Remote ACP proxy…	リモート ACP プロキシ…	원격 ACP 프록시…
+用于其他支持 ACP 的 agent，或连接另一台电脑上 V8 提供的 ACP 代理服务；添加后可以修改。	用於其他支援 ACP 的 agent，或連線另一台電腦上 V8 提供的 ACP 代理服務；新增後可以修改。	For other ACP agents, or to connect to the ACP proxy service of V8 on another computer; you can edit it after adding.	他の ACP 対応 agent、または別のコンピューターの V8 が提供する ACP プロキシサービスへの接続用です。追加後に編集できます。	다른 ACP agent 또는 다른 컴퓨터의 V8이 제공하는 ACP 프록시 서비스에 연결할 때 사용합니다. 추가한 뒤 수정할 수 있습니다.
+填写对方 V8 设置页里显示的地址与令牌。agent 在对方电脑上运行，命令和文件操作仍由这里的 V8 在当前服务器上执行。	填寫對方 V8 設定頁裡顯示的位址與權杖。agent 在對方電腦上執行，指令與檔案操作仍由這裡的 V8 在目前伺服器上執行。	Enter the address and token shown in the other V8's settings. The agent runs on that computer, while commands and file operations are still run by this V8 on the current server.	相手の V8 の設定画面に表示されるアドレスとトークンを入力します。agent は相手のコンピューターで動作し、コマンドとファイル操作はこちらの V8 が現在のサーバーで実行します。	상대 V8 설정 화면에 표시된 주소와 토큰을 입력하세요. agent는 상대 컴퓨터에서 실행되고, 명령과 파일 작업은 이쪽 V8이 현재 서버에서 실행합니다.
+代理地址	代理位址	Proxy address	プロキシのアドレス	프록시 주소
+agent 名称（可选）	agent 名稱（選填）	Agent name (optional)	agent 名（任意）	agent 이름(선택)
+对方有多个 agent 时填写；留空使用对方的默认 agent。	對方有多個 agent 時填寫；留空使用對方的預設 agent。	Needed when the other side has several agents; leave empty for its default agent.	相手に agent が複数ある場合に入力します。空欄なら相手の既定の agent を使います。	상대에 agent가 여러 개일 때 입력하세요. 비워 두면 상대의 기본 agent를 사용합니다.
+令牌保存在本机配置目录，仅当前用户可读。连接不加密，跨网络请先建立 VPN 或 SSH 隧道。	權杖儲存在本機設定目錄，僅目前使用者可讀。連線不加密，跨網路請先建立 VPN 或 SSH 通道。	The token is stored in the local config folder, readable only by the current user. The connection is not encrypted; across networks, set up a VPN or SSH tunnel first.	トークンはローカルの設定フォルダーに保存され、現在のユーザーのみ読み取れます。通信は暗号化されないため、ネットワークをまたぐ場合は VPN か SSH トンネルを使ってください。	토큰은 로컬 설정 폴더에 저장되며 현재 사용자만 읽을 수 있습니다. 연결은 암호화되지 않으므로 네트워크를 건너는 경우 VPN이나 SSH 터널을 먼저 설정하세요.

@@ -388,6 +388,19 @@ impl Assistant {
 
 /// 告诉 agent 它操作的是哪台服务器
 fn context(s: &Session) -> String {
+    if s.assistant.current().is_some_and(|a| a.no_mcp) {
+        // 远程 agent：命令与文件操作通过 ACP 的终端与文件请求回到 V8，再由 V8 在服务器上执行
+        return format!(
+            "You are assisting a system administrator through the V8 ops client. \
+             The server you manage is {user}@{address} (Linux). Work ONLY on that server: the \
+             terminal and file tools you are given run there as root. Use absolute remote paths, \
+             inspect before changing things, explain destructive or irreversible actions before \
+             running them, and keep commands non-interactive. Reply in the same language the \
+             administrator writes in.",
+            user = s.username,
+            address = s.address
+        );
+    }
     format!(
         "You are assisting a system administrator through the V8 ops client. \
          The server you manage is {user}@{address} (Linux). Work ONLY on that server, never on the \
@@ -674,7 +687,35 @@ impl Session {
         while let Ok(event) = self.assistant.events.try_recv() {
             self.assistant_event(event);
         }
+        self.poll_acp_proxy();
         None
+    }
+
+    /// ACP 代理服务：按设置启动或停止
+    fn poll_acp_proxy(&mut self) {
+        if !self.acp_proxy.dirty {
+            return;
+        }
+        self.acp_proxy.dirty = false;
+        self.acp_proxy.service = None;
+        self.acp_proxy.error = None;
+        if !self.acp_proxy.settings.enabled {
+            return;
+        }
+        match self.assistant.runtime.clone() {
+            Some(runtime) => {
+                let started = crate::acp_proxy::start(
+                    &runtime,
+                    &self.acp_proxy.settings,
+                    self.assistant.agents.clone(),
+                );
+                match started {
+                    Ok(service) => self.acp_proxy.service = Some(service),
+                    Err(e) => self.acp_proxy.error = Some(e),
+                }
+            }
+            None => self.acp_proxy.error = Some("no runtime".into()),
+        }
     }
 
     fn assistant_event(&mut self, event: Event) {
@@ -830,7 +871,11 @@ impl Session {
 
     pub fn save_agents(&mut self, list: Vec<AgentConfig>) {
         match agents::save(&list) {
-            Ok(()) => self.assistant.set_agents(list),
+            Ok(()) => {
+                self.assistant.set_agents(list);
+                // 代理服务用的是启动时的 agent 列表
+                self.acp_proxy.dirty = self.acp_proxy.settings.enabled;
+            }
             Err(e) => self.toast(ToastKind::Error, format!("{e:#}")),
         }
     }

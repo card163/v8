@@ -44,7 +44,7 @@ impl Drop for Bridge {
     }
 }
 
-fn token() -> String {
+pub(crate) fn token() -> String {
     use sha2::{Digest, Sha256};
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
