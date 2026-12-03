@@ -25,7 +25,7 @@ pub fn show(s: &mut Session, ui: &mut Ui) {
             s.assistant_cancel();
             s.assistant.reset();
         }
-        agent_picker(s, ui, status == Status::Idle);
+        agent_picker(s, ui);
     });
     if s.assistant.agents.is_empty() {
         if widgets::empty(
@@ -52,25 +52,29 @@ pub fn show(s: &mut Session, ui: &mut Ui) {
     image_viewer(s, ui);
 }
 
-fn agent_picker(s: &mut Session, ui: &mut Ui, enabled: bool) {
+fn agent_picker(s: &mut Session, ui: &mut Ui) {
     let name = s
         .assistant
         .current()
         .map_or_else(String::new, |a| a.name.clone());
-    ui.add_enabled_ui(enabled, |ui| {
-        egui::ComboBox::from_id_salt("assistant_agent")
-            .selected_text(name)
-            .width(170.0)
-            .show_ui(ui, |ui| {
-                let list = s.assistant.agents.clone();
-                for a in list {
-                    let on = s.assistant.selected.as_deref() == Some(a.id.as_str());
-                    if ui.selectable_label(on, &a.name).clicked() {
-                        s.assistant.selected = Some(a.id);
-                    }
+    let mut chosen = None;
+    egui::ComboBox::from_id_salt("assistant_agent")
+        .selected_text(name)
+        .width(170.0)
+        .show_ui(ui, |ui| {
+            for a in &s.assistant.agents {
+                let on = s.assistant.selected.as_deref() == Some(a.id.as_str());
+                if ui.selectable_label(on, &a.name).clicked() && !on {
+                    chosen = Some(a.id.clone());
                 }
-            });
-    });
+            }
+        });
+    // 切换 agent 等同开始新对话：结束当前会话，下一帧用新的 agent 启动
+    if let Some(id) = chosen {
+        s.assistant_cancel();
+        s.assistant.reset();
+        s.assistant.selected = Some(id);
+    }
     let (tone, text) = match s.assistant.status {
         Status::Idle => (Tone::Idle, tr("未启动")),
         Status::Starting => (Tone::Warn, tr("启动中")),
