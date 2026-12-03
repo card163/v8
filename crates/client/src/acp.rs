@@ -1071,6 +1071,27 @@ fn exit_status(t: &Terminal) -> Value {
     }
 }
 
+/// 本机 MCP 服务在 127.0.0.1 上：系统设了 HTTP(S)_PROXY 却没排除回环地址时，
+/// Codex 会把它也交给代理，导致 `mcp__v8__startup` 失败。所以始终把回环地址加进 NO_PROXY。
+fn no_proxy_with_loopback() -> String {
+    let mut hosts: Vec<String> = ["NO_PROXY", "no_proxy"]
+        .iter()
+        .filter_map(|k| std::env::var(k).ok())
+        .flat_map(|v| {
+            v.split(',')
+                .map(|h| h.trim().to_string())
+                .collect::<Vec<_>>()
+        })
+        .filter(|h| !h.is_empty())
+        .collect();
+    for h in ["127.0.0.1", "localhost", "::1"] {
+        if !hosts.iter().any(|x| x == h) {
+            hosts.push(h.to_string());
+        }
+    }
+    hosts.join(",")
+}
+
 async fn run(
     config: AgentConfig,
     cwd: PathBuf,
@@ -1085,6 +1106,8 @@ async fn run(
     let mut process = Process::new(crate::agents::resolve(&program, &path));
     process
         .args(args)
+        .env("NO_PROXY", no_proxy_with_loopback())
+        .env("no_proxy", no_proxy_with_loopback())
         .envs(config.env.iter().cloned())
         .env("PATH", &path)
         .current_dir(&cwd)
