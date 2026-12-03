@@ -175,7 +175,11 @@ pub fn show(s: &mut Session, ui: &mut Ui) {
             resources(ui, &info);
             ui.add_space(10.0);
             widgets::section(ui, tr("服务"));
-            services(s, ui, &info);
+            // 窗口较窄（例如展开了右侧面板）时，表格横向滚动而不是被裁掉
+            egui::ScrollArea::horizontal()
+                .id_salt("services_h")
+                .auto_shrink([false, true])
+                .show(ui, |ui| services(s, ui, &info));
         });
 }
 
