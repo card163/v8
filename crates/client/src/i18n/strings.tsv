@@ -1148,3 +1148,19 @@ ACP 代理服务	ACP 代理服務	ACP proxy service	ACP プロキシサービス
 agent 名称（可选）	agent 名稱（選填）	Agent name (optional)	agent 名（任意）	agent 이름(선택)
 对方有多个 agent 时填写；留空使用对方的默认 agent。	對方有多個 agent 時填寫；留空使用對方的預設 agent。	Needed when the other side has several agents; leave empty for its default agent.	相手に agent が複数ある場合に入力します。空欄なら相手の既定の agent を使います。	상대에 agent가 여러 개일 때 입력하세요. 비워 두면 상대의 기본 agent를 사용합니다.
 令牌保存在本机配置目录，仅当前用户可读。连接不加密，跨网络请先建立 VPN 或 SSH 隧道。	權杖儲存在本機設定目錄，僅目前使用者可讀。連線不加密，跨網路請先建立 VPN 或 SSH 通道。	The token is stored in the local config folder, readable only by the current user. The connection is not encrypted; across networks, set up a VPN or SSH tunnel first.	トークンはローカルの設定フォルダーに保存され、現在のユーザーのみ読み取れます。通信は暗号化されないため、ネットワークをまたぐ場合は VPN か SSH トンネルを使ってください。	토큰은 로컬 설정 폴더에 저장되며 현재 사용자만 읽을 수 있습니다. 연결은 암호화되지 않으므로 네트워크를 건너는 경우 VPN이나 SSH 터널을 먼저 설정하세요.
+切换账号	切換帳號	Switch account	アカウント切替	계정 전환
+没有保存的服务器	沒有儲存的伺服器	No saved servers	保存済みのサーバーはありません	저장된 서버 없음
+请输入总密码	請輸入總密碼	Enter the master password	マスターパスワードを入力してください	마스터 비밀번호를 입력하세요
+两次输入的总密码不一致	兩次輸入的總密碼不一致	The master passwords do not match	マスターパスワードが一致しません	마스터 비밀번호가 일치하지 않습니다
+总密码不正确	總密碼不正確	Incorrect master password	マスターパスワードが正しくありません	마스터 비밀번호가 올바르지 않습니다
+无法保存密码: {}	無法儲存密碼: {}	Unable to save password: {}	パスワードを保存できません: {}	비밀번호를 저장할 수 없습니다: {}
+记住密码（用总密码加密保存）	記住密碼（用總密碼加密儲存）	Remember password (encrypted with a master password)	パスワードを記憶（マスターパスワードで暗号化）	비밀번호 기억 (마스터 비밀번호로 암호화)
+总密码	總密碼	Master password	マスターパスワード	마스터 비밀번호
+设置总密码	設定總密碼	Set master password	マスターパスワードを設定	마스터 비밀번호 설정
+再次输入总密码	再次輸入總密碼	Confirm master password	マスターパスワードを再入力	마스터 비밀번호 확인
+总密码只保存在内存中，忘记后无法找回，只能重新输入各服务器密码。	總密碼只保存在記憶體中，忘記後無法找回，只能重新輸入各伺服器密碼。	The master password is kept in memory only. If you forget it, it cannot be recovered and you will need to re-enter each server password.	マスターパスワードはメモリ上にのみ保持されます。忘れると復元できず、各サーバーのパスワードを再入力する必要があります。	마스터 비밀번호는 메모리에만 보관됩니다. 잊어버리면 복구할 수 없으며 각 서버 비밀번호를 다시 입력해야 합니다.
+解锁并填入已保存的密码	解鎖並填入已儲存的密碼	Unlock and fill saved password	ロック解除して保存済みパスワードを入力	잠금 해제 후 저장된 비밀번호 입력
+收起账号列表	收起帳號列表	Hide accounts	アカウント一覧を閉じる	계정 목록 접기
+当前	目前	Current	現在	현재
+默认	預設	Default	デフォルト	기본
+共 {} 个服务器，当前：{}@{}	共 {} 個伺服器，目前：{}@{}	{} servers, current: {}@{}	サーバー {} 台、現在: {}@{}	서버 {}개, 현재: {}@{}

@@ -14,6 +14,7 @@ mod panes;
 mod profiles;
 mod transfer;
 mod ui;
+mod vault;
 
 use eframe::egui;
 use ops_client::i18n::tr;

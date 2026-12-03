@@ -414,6 +414,10 @@ pub struct Session {
     pub confirm: Option<Confirm>,
     /// 用户请求退出登录或关闭窗口
     pub logout: bool,
+    /// 右侧的账号切换面板是否展开
+    pub switcher_open: bool,
+    /// 退出登录后要切换到的已保存服务器（`profiles` 序号）
+    pub switch_to: Option<usize>,
     pub quit: bool,
 }
 
@@ -452,6 +456,8 @@ impl Session {
             followed: Instant::now(),
             confirm: None,
             logout: false,
+            switcher_open: false,
+            switch_to: None,
             quit: false,
         }
     }
@@ -1426,6 +1432,10 @@ pub struct LoginForm {
     pub name: String,
     pub group: String,
     pub color: u8,
+    /// 加密保存密码；总密码只在内存中
+    pub remember: bool,
+    pub master: String,
+    pub master2: String,
 }
 
 impl LoginForm {
@@ -1458,6 +1468,9 @@ pub struct App {
     rx: Receiver<Message>,
     generation: u64,
     pub profiles: Vec<Profile>,
+    pub vault: crate::vault::Vault,
+    /// 服务器列表里的头像纹理
+    pub profile_icons: HashMap<String, Option<egui::TextureHandle>>,
     pub theme: egui::ThemePreference,
     pub login: LoginForm,
     /// 连接服务器时使用的代理
@@ -1494,6 +1507,8 @@ impl App {
             rx,
             generation: 0,
             profiles: profiles::load(),
+            vault: crate::vault::Vault::load(),
+            profile_icons: HashMap::new(),
             theme,
             login: LoginForm::default(),
             proxy,
@@ -1595,9 +1610,52 @@ impl App {
         }
     }
 
+    /// 用表单里的总密码解锁（首次则设置）。失败时把原因写入 `login.error`
+    pub fn unlock_vault(&mut self) -> bool {
+        if self.vault.unlocked() {
+            return true;
+        }
+        let master = self.login.master.clone();
+        if master.is_empty() {
+            self.login.error = Some(tr("请输入总密码").into());
+            return false;
+        }
+        let result = if self.vault.exists() {
+            self.vault.unlock(&master)
+        } else if master != self.login.master2 {
+            Err(anyhow::anyhow!(tr("两次输入的总密码不一致")))
+        } else {
+            self.vault.create(&master)
+        };
+        match result {
+            Ok(()) => {
+                self.login.master.clear();
+                self.login.master2.clear();
+                self.login.error = None;
+                true
+            }
+            Err(e) => {
+                self.login.error = Some(format!("{e:#}"));
+                false
+            }
+        }
+    }
+
+    /// 已解锁且保存过密码时，把密码填进表单
+    pub fn fill_saved_password(&mut self) {
+        if let Some(pw) = self
+            .vault
+            .get(self.login.address.trim(), self.login.username.trim())
+        {
+            self.login.password = pw;
+        }
+    }
+
     pub fn select_profile(&mut self, index: usize) {
         if let Some(p) = self.profiles.get(index) {
+            let remember = self.vault.has(p.address.trim(), p.username.trim());
             self.login = LoginForm {
+                remember,
                 address: p.address.clone(),
                 username: p.username.clone(),
                 fingerprint: p.fingerprint.clone(),
@@ -1607,6 +1665,7 @@ impl App {
                 color: p.color,
                 ..Default::default()
             };
+            self.fill_saved_password();
         }
     }
 
@@ -1665,6 +1724,9 @@ impl App {
     }
 
     pub fn connect(&mut self) {
+        if self.login.remember && !self.unlock_vault() {
+            return;
+        }
         if let Err(e) = self.commit_proxy() {
             self.login.error = Some(e);
             return;
@@ -1711,6 +1773,13 @@ impl App {
             group: self.login.group_name(),
             color: self.login.color,
         };
+        let saved = if self.login.remember {
+            self.vault
+                .set(&profile.address, &profile.username, &self.login.password)
+        } else {
+            self.vault.remove(&profile.address, &profile.username);
+            Ok(())
+        };
         self.login.password.clear();
         let mut session = Session::new(client, &profile, self.acp_proxy.clone());
         session
@@ -1719,6 +1788,9 @@ impl App {
         profiles::remember(&mut self.profiles, profile);
         if let Err(e) = profiles::save(&self.profiles) {
             session.toast(ToastKind::Error, tf!("无法保存连接记录: {}", e));
+        }
+        if let Err(e) = saved {
+            session.toast(ToastKind::Error, tf!("无法保存密码: {}", e));
         }
         session.load(Slot::System);
         // 概览页和侧边栏需要证书到期情况

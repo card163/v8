@@ -23,6 +23,7 @@ fn bar_frame(ui: &Ui, margin: Margin) -> Frame {
 }
 
 pub(super) fn request_logout(s: &mut Session) {
+    s.switch_to = None;
     if s.unsaved() {
         s.confirm = Some(Confirm::new(
             tr("退出登录？"),
@@ -333,6 +334,10 @@ pub fn main_screen(app: &mut App, ui: &mut Ui) {
         strip.set_height(16.0);
         rail::drag_area(ui, strip, "content_drag");
     }
+    super::switcher::show(app, ui);
+    let Some(s) = app.session.as_mut() else {
+        return;
+    };
     let panel = super::dock::mode(s, ui.available_width());
     super::dock::show(s, ui, panel);
     if panel != super::dock::Mode::Full {
@@ -373,7 +378,15 @@ pub fn main_screen(app: &mut App, ui: &mut Ui) {
         ctx.send_viewport_cmd(ViewportCommand::Close);
     }
     if s.logout {
+        let target = s.switch_to.take();
         app.disconnect(None);
+        if let Some(i) = target {
+            app.select_profile(i);
+            // 已保存密码时直接登录
+            if !app.login.password.is_empty() {
+                app.connect();
+            }
+        }
         ctx.request_repaint();
     }
 }

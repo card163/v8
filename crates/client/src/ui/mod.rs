@@ -18,6 +18,7 @@ pub mod settings;
 pub mod shell;
 pub mod sites;
 pub mod software;
+mod switcher;
 pub mod theme;
 mod web;
 mod widgets;

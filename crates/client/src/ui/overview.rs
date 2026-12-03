@@ -141,6 +141,7 @@ pub fn show(s: &mut Session, ui: &mut Ui) {
         if widgets::button(ui, tr("刷新")) {
             super::refresh(s);
         }
+        switcher(s, ui);
         if s.loading(Slot::System) {
             ui.spinner();
         }
@@ -176,6 +177,19 @@ pub fn show(s: &mut Session, ui: &mut Ui) {
             widgets::section(ui, tr("服务"));
             services(s, ui, &info);
         });
+}
+
+/// 账号切换：展开右侧的服务器选择面板
+fn switcher(s: &mut Session, ui: &mut Ui) {
+    let open = s.switcher_open;
+    let label = if open {
+        tr("收起账号列表")
+    } else {
+        tr("切换账号")
+    };
+    if widgets::button(ui, label) {
+        s.switcher_open = !open;
+    }
 }
 
 fn attention(s: &mut Session, ui: &mut Ui, problems: &[Issue]) {
