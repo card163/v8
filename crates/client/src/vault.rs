@@ -8,6 +8,8 @@ use chacha20poly1305::{
     aead::{Aead, KeyInit},
     ChaCha20Poly1305,
 };
+use ops_client::i18n::tr;
+use ops_client::tf;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -46,7 +48,7 @@ fn derive(master: &str, salt: &[u8]) -> Result<[u8; 32]> {
 fn seal(key: &[u8; 32], plain: &[u8]) -> Result<String> {
     let cipher = ChaCha20Poly1305::new_from_slice(key).map_err(|e| anyhow!("{e}"))?;
     let mut nonce = [0u8; 12];
-    getrandom::fill(&mut nonce).map_err(|e| anyhow!("系统随机数不可用: {e}"))?;
+    getrandom::fill(&mut nonce).map_err(|e| anyhow!(tf!("系统随机数不可用: {}", e)))?;
     let ct = cipher
         .encrypt((&nonce).into(), plain)
         .map_err(|e| anyhow!("{e}"))?;
@@ -58,14 +60,14 @@ fn seal(key: &[u8; 32], plain: &[u8]) -> Result<String> {
 fn open(key: &[u8; 32], text: &str) -> Result<Vec<u8>> {
     let data = B64.decode(text)?;
     if data.len() < 12 {
-        bail!("数据损坏");
+        bail!("{}", tr("数据损坏"));
     }
     let (nonce, ct) = data.split_at(12);
     let cipher = ChaCha20Poly1305::new_from_slice(key).map_err(|e| anyhow!("{e}"))?;
     let nonce: [u8; 12] = nonce.try_into()?;
     cipher
         .decrypt((&nonce).into(), ct)
-        .map_err(|_| anyhow!("解密失败"))
+        .map_err(|_| anyhow!(tr("解密失败")))
 }
 
 impl Vault {
@@ -112,7 +114,7 @@ impl Vault {
     /// 首次设置总密码
     pub fn create(&mut self, master: &str) -> Result<()> {
         let mut salt = [0u8; 16];
-        getrandom::fill(&mut salt).map_err(|e| anyhow!("系统随机数不可用: {e}"))?;
+        getrandom::fill(&mut salt).map_err(|e| anyhow!(tf!("系统随机数不可用: {}", e)))?;
         let key = derive(master, &salt)?;
         self.file = File {
             salt: B64.encode(salt),
@@ -133,7 +135,7 @@ impl Vault {
                 self.key = Some(key);
                 Ok(())
             }
-            _ => bail!("{}", ops_client::i18n::tr("总密码不正确")),
+            _ => bail!("{}", tr("总密码不正确")),
         }
     }
 
@@ -144,7 +146,7 @@ impl Vault {
     }
 
     pub fn set(&mut self, address: &str, username: &str, password: &str) -> Result<()> {
-        let key = self.key.as_ref().context("尚未解锁")?;
+        let key = self.key.as_ref().context(tr("尚未解锁"))?;
         let sealed = seal(key, password.as_bytes())?;
         self.file.entries.insert(id(address, username), sealed);
         self.save()

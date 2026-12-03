@@ -1164,3 +1164,7 @@ agent 名称（可选）	agent 名稱（選填）	Agent name (optional)	agent �
 当前	目前	Current	現在	현재
 默认	預設	Default	デフォルト	기본
 共 {} 个服务器，当前：{}@{}	共 {} 個伺服器，目前：{}@{}	{} servers, current: {}@{}	サーバー {} 台、現在: {}@{}	서버 {}개, 현재: {}@{}
+系统随机数不可用: {}	系統亂數不可用: {}	System random number generator unavailable: {}	システムの乱数が利用できません: {}	시스템 난수를 사용할 수 없습니다: {}
+数据损坏	資料損毀	Data is corrupted	データが破損しています	데이터가 손상되었습니다
+解密失败	解密失敗	Decryption failed	復号に失敗しました	복호화 실패
+尚未解锁	尚未解鎖	Not unlocked yet	まだロック解除されていません	아직 잠금 해제되지 않았습니다
