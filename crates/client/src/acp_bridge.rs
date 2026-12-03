@@ -14,6 +14,8 @@ use tokio_tungstenite::tungstenite::Message;
 
 pub const FLAG: &str = "--acp-bridge";
 pub const TOKEN_ENV: &str = "V8_ACP_TOKEN";
+/// `initialize` 的 `clientCapabilities._meta` 里的开关：请代理提供 V8 的服务器工具（经 `_v8/tool` 回调）
+pub const TOOLS_CAPABILITY: &str = "v8.tools";
 
 /// 命令行是桥接模式时运行并返回退出码，否则返回 `None`
 pub fn run(args: &[String]) -> Option<i32> {

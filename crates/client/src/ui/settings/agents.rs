@@ -464,11 +464,12 @@ fn proxy_section(s: &mut Session, ui: &mut Ui) {
     ui.label(RichText::new(tr("ACP 代理服务")).font(theme::bold(14.0)));
     widgets::muted(
         ui,
-        tr("把这里注册的 agent 以 WebSocket 提供给其他 ACP 客户端使用。agent 在这台电脑上运行，服务器由对方客户端自己管理；V8 连接的服务器不会被它操作。需要保持 V8 登录。"),
+        tr("把这里注册的 agent 以 WebSocket 提供给其他 ACP 客户端使用。agent 在这台电脑上运行，服务器由对方客户端自己管理；V8 连接的服务器不会被它操作。这是客户端的全局设置，随 V8 启动，与是否连接服务器无关。"),
     );
     ui.add_space(6.0);
     let agents = s.assistant.agents.clone();
-    let h = &mut s.acp_proxy;
+    let mut h = s.acp_proxy.lock().unwrap();
+    let h = &mut *h;
     widgets::card(ui, |ui| {
         ui.checkbox(&mut h.draft.enabled, tr("启用 ACP 代理服务"));
         ui.add_space(6.0);
@@ -543,7 +544,7 @@ fn proxy_section(s: &mut Session, ui: &mut Ui) {
         let changed = h.draft != h.settings;
         ui.horizontal(|ui| {
             if widgets::primary(ui, tr("应用"), changed && problem.is_none()) {
-                if let Err(e) = h.apply() {
+                if let Err(e) = h.apply(&agents) {
                     h.error = Some(format!("{e:#}"));
                 }
             }

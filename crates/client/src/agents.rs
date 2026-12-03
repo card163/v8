@@ -21,8 +21,8 @@ pub struct AgentConfig {
     /// 自定义模型提供商（通过 ACP 的 `providers/set` 交给 agent）；为空则用 agent 自带的登录与默认服务
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<ProviderConfig>,
-    /// 不挂 V8 的 MCP 服务器工具：agent 不在本机运行（如远程 ACP 代理）时，它连不上本机的 MCP 服务，
-    /// 只能通过 ACP 的终端与文件请求操作服务器
+    /// 不在本机挂 V8 的 MCP 服务器工具：agent 不在本机运行（如远程 ACP 代理）时它连不上本机的 MCP 服务，
+    /// 改为请代理在它那一侧提供同名的工具，调用经 ACP 的 `_v8/tool` 请求回到这里执行
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_mcp: bool,
 }

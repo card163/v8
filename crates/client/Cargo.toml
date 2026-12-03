@@ -23,6 +23,7 @@ tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "time", "syn
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "logging"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+if-addrs = "0.15.0"
 
 # 嵌入 Windows 应用图标
 [target.'cfg(windows)'.build-dependencies]

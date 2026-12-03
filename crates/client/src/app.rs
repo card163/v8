@@ -377,7 +377,7 @@ pub struct Session {
     /// 账户头像（裁剪后的图片）与它的纹理
     pub assistant: crate::assistant::Assistant,
     /// ACP 代理服务：把本机 agent 提供给其他客户端
-    pub acp_proxy: crate::acp_proxy::Host,
+    pub acp_proxy: crate::acp_proxy::Shared,
     pub avatar: Option<egui::ColorImage>,
     avatar_texture: Option<egui::TextureHandle>,
     pub fingerprint: String,
@@ -418,13 +418,13 @@ pub struct Session {
 }
 
 impl Session {
-    fn new(client: Client, profile: &Profile) -> Self {
+    fn new(client: Client, profile: &Profile, acp_proxy: crate::acp_proxy::Shared) -> Self {
         Session {
             client,
             address: profile.address.clone(),
             username: profile.username.clone(),
             assistant: crate::assistant::Assistant::new(),
-            acp_proxy: crate::acp_proxy::Host::new(),
+            acp_proxy,
             avatar: crate::avatar::load(&profile.address, &profile.username),
             avatar_texture: None,
             fingerprint: profile.fingerprint.clone(),
@@ -1463,6 +1463,8 @@ pub struct App {
     /// 连接服务器时使用的代理
     pub proxy: ProxySettings,
     pub session: Option<Session>,
+    /// ACP 代理服务：全局设置，退出登录或服务器断开后照常运行
+    acp_proxy: crate::acp_proxy::Shared,
     /// 登录完成前就到达的事件
     early: Vec<Event>,
     /// 窗口当前处于登录（固定大小）还是主界面（可缩放）模式
@@ -1482,6 +1484,9 @@ impl App {
         ctx.set_theme(theme);
         let proxy = profiles::load_proxy();
         ops_client::proxy::set(proxy.clone());
+        let acp_proxy = std::sync::Arc::new(std::sync::Mutex::new(crate::acp_proxy::Host::new(
+            runtime.handle().clone(),
+        )));
         let mut app = App {
             runtime,
             ctx,
@@ -1493,6 +1498,7 @@ impl App {
             login: LoginForm::default(),
             proxy,
             session: None,
+            acp_proxy,
             early: Vec::new(),
             window_login: None,
             login_height: ui::login::HEIGHT,
@@ -1706,7 +1712,7 @@ impl App {
             color: self.login.color,
         };
         self.login.password.clear();
-        let mut session = Session::new(client, &profile);
+        let mut session = Session::new(client, &profile, self.acp_proxy.clone());
         session
             .assistant
             .attach(self.runtime.handle().clone(), self.ctx.clone());

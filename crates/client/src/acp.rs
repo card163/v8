@@ -18,7 +18,7 @@ use tokio::sync::mpsc;
 
 const EXEC_TIMEOUT_SECS: u32 = 300;
 /// Claude Code 自带的、会在本机执行的工具；有 V8 的服务器工具时全部关闭
-const LOCAL_TOOLS: [&str; 12] = [
+pub(crate) const LOCAL_TOOLS: [&str; 12] = [
     "Bash",
     "BashOutput",
     "KillShell",
@@ -409,7 +409,7 @@ enum Pending {
 }
 
 /// MCP 工具调用等待的服务器操作
-enum Tool {
+pub(crate) enum Tool {
     Exec,
     Read {
         line: Option<u64>,
@@ -421,6 +421,11 @@ enum Tool {
 enum Remote {
     Tool {
         reply: tokio::sync::oneshot::Sender<Result<String, String>>,
+        kind: Tool,
+    },
+    /// 远程 agent 经 ACP 的 `_v8/tool` 请求调用服务器工具
+    ToolRpc {
+        rpc: Value,
         kind: Tool,
     },
     Read {
@@ -437,10 +442,10 @@ enum Remote {
 }
 
 #[derive(Default)]
-struct Terminal {
-    result: Option<Result<ExecResult, String>>,
+pub(crate) struct Terminal {
+    pub(crate) result: Option<Result<ExecResult, String>>,
     /// 正在等待结束的 `terminal/wait_for_exit` 请求
-    waiters: Vec<Value>,
+    pub(crate) waiters: Vec<Value>,
 }
 
 struct Conn<W> {
@@ -688,6 +693,23 @@ impl<W: AsyncWriteExt + Unpin> Conn<W> {
                     options,
                 });
             }
+            "_v8/tool" => {
+                let name = params["name"].as_str().unwrap_or_default().to_string();
+                let (request, summary, approval, kind) = match tool_request(&name, &params["args"])
+                {
+                    Ok(parts) => parts,
+                    Err(e) => return self.fail(id, -32602, &e).await,
+                };
+                let ticket = self.ticket();
+                self.remotes
+                    .insert(ticket, Remote::ToolRpc { rpc: id, kind });
+                self.emit(Event::Remote {
+                    ticket,
+                    request,
+                    summary,
+                    approval,
+                });
+            }
             "fs/read_text_file" => {
                 let Some(path) = params["path"].as_str() else {
                     return self.fail(id, -32602, "path required").await;
@@ -859,57 +881,10 @@ impl<W: AsyncWriteExt + Unpin> Conn<W> {
     /// agent 通过 MCP 调用了服务器工具
     fn on_tool(&mut self, call: mcp::ToolCall) {
         let mcp::ToolCall { name, args, reply } = call;
-        let text = |k: &str| args[k].as_str().map(str::to_string);
-        let (request, summary, approval, kind) = match name.as_str() {
-            "exec" => {
-                let Some(command) = text("command").filter(|c| !c.trim().is_empty()) else {
-                    let _ = reply.send(Err("command is required".into()));
-                    return;
-                };
-                let timeout = args["timeout_seconds"]
-                    .as_u64()
-                    .map_or(120, |t| t.clamp(1, 600)) as u32;
-                (
-                    Request::ExecRun {
-                        command: command.clone(),
-                        cwd: text("cwd").filter(|c| !c.is_empty()),
-                        timeout_secs: timeout,
-                    },
-                    command,
-                    true,
-                    Tool::Exec,
-                )
-            }
-            "read_file" => {
-                let Some(path) = text("path") else {
-                    let _ = reply.send(Err("path is required".into()));
-                    return;
-                };
-                (
-                    Request::ExecReadFile { path: path.clone() },
-                    path,
-                    false,
-                    Tool::Read {
-                        line: args["offset"].as_u64(),
-                        limit: args["limit"].as_u64(),
-                    },
-                )
-            }
-            "write_file" => {
-                let (Some(path), Some(content)) = (text("path"), text("content")) else {
-                    let _ = reply.send(Err("path and content are required".into()));
-                    return;
-                };
-                let summary = format!("write {path} ({} bytes)", content.len());
-                (
-                    Request::ExecWriteFile { path, content },
-                    summary,
-                    true,
-                    Tool::Write,
-                )
-            }
-            other => {
-                let _ = reply.send(Err(format!("unknown tool: {other}")));
+        let (request, summary, approval, kind) = match tool_request(&name, &args) {
+            Ok(parts) => parts,
+            Err(e) => {
+                let _ = reply.send(Err(e));
                 return;
             }
         };
@@ -950,33 +925,14 @@ impl<W: AsyncWriteExt + Unpin> Conn<W> {
         };
         match remote {
             Remote::Tool { reply, kind } => {
-                let outcome = match (kind, result) {
-                    (_, Err(e)) => Err(e),
-                    (Tool::Exec, Ok(Response::Exec(r))) => {
-                        let mut lines = Vec::new();
-                        let output = r.output.trim_end();
-                        if !output.is_empty() {
-                            lines.push(output.to_string());
-                        }
-                        if r.truncated {
-                            lines.push("[output truncated: only the end is shown]".into());
-                        }
-                        lines.push(match (r.timed_out, r.exit_code) {
-                            (true, _) => "[command timed out and was killed]".to_string(),
-                            (_, Some(code)) => format!("[exit code {code}]"),
-                            _ => "[terminated by a signal]".to_string(),
-                        });
-                        Ok(lines.join("\n"))
-                    }
-                    (Tool::Read { line, limit }, Ok(Response::Text(text))) => {
-                        Ok(slice_lines(&text, line, limit))
-                    }
-                    (Tool::Write, Ok(Response::Ok(message))) => Ok(message),
-                    _ => Err("unexpected reply from the server".into()),
-                };
+                let outcome = tool_result(kind, result);
                 let _ = reply.send(outcome);
                 Ok(())
             }
+            Remote::ToolRpc { rpc, kind } => match tool_result(kind, result) {
+                Ok(text) => self.respond(rpc, json!({"text": text})).await,
+                Err(e) => self.fail(rpc, -32603, &e).await,
+            },
             Remote::Read { rpc, line, limit } => match result {
                 Ok(Response::Text(text)) => {
                     let content = slice_lines(&text, line, limit);
@@ -1101,7 +1057,7 @@ async fn run_login(
     Ok(())
 }
 
-fn terminal_output(t: &Terminal) -> Value {
+pub(crate) fn terminal_output(t: &Terminal) -> Value {
     match &t.result {
         None => json!({"output":"","truncated":false,"exitStatus":null}),
         Some(Ok(r)) => json!({
@@ -1117,7 +1073,7 @@ fn terminal_output(t: &Terminal) -> Value {
     }
 }
 
-fn exit_status(t: &Terminal) -> Value {
+pub(crate) fn exit_status(t: &Terminal) -> Value {
     match &t.result {
         Some(Ok(r)) => json!({"exitCode": r.exit_code, "signal": null}),
         _ => json!({"exitCode": 1, "signal": null}),
@@ -1172,6 +1128,91 @@ pub(crate) fn spawn_agent(
     process
         .spawn()
         .with_context(|| ops_client::tf!("无法启动 {}", program))
+}
+
+/// MCP 工具调用对应的服务器请求：请求、摘要、是否需要确认、结果的解读方式
+pub(crate) fn tool_request(
+    name: &str,
+    args: &Value,
+) -> Result<(Request, String, bool, Tool), String> {
+    let text = |k: &str| args[k].as_str().map(str::to_string);
+    Ok(match name {
+        "exec" => {
+            let Some(command) = text("command").filter(|c| !c.trim().is_empty()) else {
+                return Err("command is required".into());
+            };
+            let timeout = args["timeout_seconds"]
+                .as_u64()
+                .map_or(120, |t| t.clamp(1, 600)) as u32;
+            (
+                Request::ExecRun {
+                    command: command.clone(),
+                    cwd: text("cwd").filter(|c| !c.is_empty()),
+                    timeout_secs: timeout,
+                },
+                command,
+                true,
+                Tool::Exec,
+            )
+        }
+        "read_file" => {
+            let Some(path) = text("path") else {
+                return Err("path is required".into());
+            };
+            (
+                Request::ExecReadFile { path: path.clone() },
+                path,
+                false,
+                Tool::Read {
+                    line: args["offset"].as_u64(),
+                    limit: args["limit"].as_u64(),
+                },
+            )
+        }
+        "write_file" => {
+            let (Some(path), Some(content)) = (text("path"), text("content")) else {
+                return Err("path and content are required".into());
+            };
+            let summary = format!("write {path} ({} bytes)", content.len());
+            (
+                Request::ExecWriteFile { path, content },
+                summary,
+                true,
+                Tool::Write,
+            )
+        }
+        other => {
+            return Err(format!("unknown tool: {other}"));
+        }
+    })
+}
+
+/// 服务器返回结果 → 交给 agent 的文本
+pub(crate) fn tool_result(kind: Tool, result: Result<Response, String>) -> Result<String, String> {
+    match (kind, result) {
+        (_, Err(e)) => Err(e),
+        (Tool::Exec, Ok(Response::Exec(r))) => {
+            let mut lines = Vec::new();
+            let output = r.output.trim_end();
+            if !output.is_empty() {
+                lines.push(output.to_string());
+            }
+            if r.truncated {
+                lines.push("[output truncated: only the end is shown]".into());
+            }
+            lines.push(match (r.timed_out, r.exit_code) {
+                (true, _) => "[command timed out and was killed]".to_string(),
+                (_, Some(code)) => format!("[exit code {code}]"),
+                _ => "[terminated by a signal]".to_string(),
+            });
+            Ok(lines.join("\n"))
+        }
+        (Tool::Read { line, limit }, Ok(Response::Text(text))) => {
+            Ok(slice_lines(&text, line, limit))
+        }
+        (Tool::Write, Ok(Response::Ok(message))) => Ok(message),
+        _ => Err("unexpected reply from the server".into()),
+    }
 }
 
 async fn run(
@@ -1232,7 +1273,7 @@ async fn run(
         remotes: HashMap::new(),
         terminals: HashMap::new(),
     };
-    let init = json!({
+    let mut init = json!({
         "protocolVersion": 1,
         "clientCapabilities": {
             "fs": {"readTextFile": true, "writeTextFile": true},
@@ -1244,6 +1285,11 @@ async fn run(
         },
         "clientInfo": {"name": "v8", "title": "V8", "version": env!("CARGO_PKG_VERSION")},
     });
+    if config.no_mcp {
+        // 远程 agent（ACP 代理）连不上本机的 MCP 服务：请代理在它那一侧提供 V8 的服务器工具，
+        // 调用经 ACP 的 `_v8/tool` 请求回到这里，再由 V8 在当前服务器上执行
+        init["clientCapabilities"]["_meta"] = json!({ crate::acp_bridge::TOOLS_CAPABILITY: true });
+    }
     conn.request("initialize", init, Pending::Initialize)
         .await?;
 
@@ -1537,6 +1583,107 @@ while True:
         );
         // 建议在这一轮结束前已经到达（Done 之后才到的会在界面里被保留）
         assert_eq!(suggestion.as_deref(), Some("now restart nginx"));
+        drop(handle);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    const REMOTE_AGENT: &str = r#"
+import json, sys
+def send(o): sys.stdout.write(json.dumps(o) + "\n"); sys.stdout.flush()
+def read(): return json.loads(sys.stdin.readline())
+flag = None
+while True:
+    line = sys.stdin.readline()
+    if not line: break
+    m = json.loads(line)
+    if m.get("method") == "initialize":
+        flag = m["params"]["clientCapabilities"].get("_meta", {}).get("v8.tools")
+        send({"jsonrpc":"2.0","id":m["id"],"result":{"protocolVersion":1,"agentCapabilities":{"mcpCapabilities":{"http":True}}}})
+    elif m.get("method") == "session/new":
+        # 远程 agent：不挂本机的 MCP 服务，也不禁用工具（由代理在它那一侧处理）
+        assert m["params"]["mcpServers"] == [], m["params"]
+        send({"jsonrpc":"2.0","id":m["id"],"result":{"sessionId":"s1"}})
+    elif m.get("method") == "session/prompt":
+        send({"jsonrpc":"2.0","id":50,"method":"_v8/tool","params":{"name":"exec","args":{"command":"uname"}}})
+        r = read()
+        text = r["result"]["text"] if "result" in r else "ERR " + r["error"]["message"]
+        send({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"flag=%s|%s" % (flag, text.strip())}}}})
+        send({"jsonrpc":"2.0","id":m["id"],"result":{"stopReason":"end_turn"}})
+"#;
+
+    #[test]
+    fn a_remote_agent_reaches_the_server_through_the_tool_request() {
+        if std::process::Command::new("python3")
+            .arg("-V")
+            .output()
+            .is_err()
+        {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("v8-acp-remote-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("agent.py");
+        std::fs::write(&script, REMOTE_AGENT).unwrap();
+        let mut config = AgentConfig::new("remote", script.to_str().unwrap(), &[]);
+        config.interpreter = "python3".into();
+        config.no_mcp = true;
+
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (tx, rx) = channel();
+        let handle = spawn(rt.handle(), config, dir.clone(), "ctx".into(), move |e| {
+            let _ = tx.send(e);
+        });
+        let next = |rx: &std::sync::mpsc::Receiver<Event>| match rx
+            .recv_timeout(Duration::from_secs(20))
+        {
+            Ok(e) => e,
+            Err(RecvTimeoutError::Timeout) => panic!("timed out"),
+            Err(e) => panic!("{e}"),
+        };
+        loop {
+            match next(&rx) {
+                Event::Options { .. } => {}
+                Event::Ready => break,
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+        handle.send(Command::Prompt {
+            text: "go".into(),
+            parts: Vec::new(),
+        });
+        let mut text = String::new();
+        loop {
+            match next(&rx) {
+                Event::Text(t) => text.push_str(&t),
+                Event::Remote {
+                    ticket,
+                    request,
+                    approval,
+                    ..
+                } => {
+                    assert!(approval);
+                    assert!(
+                        matches!(request, Request::ExecRun { ref command, .. } if command == "uname")
+                    );
+                    handle.send(Command::Remote {
+                        ticket,
+                        result: Ok(Response::Exec(ExecResult {
+                            exit_code: Some(0),
+                            output: "Linux\n".into(),
+                            truncated: false,
+                            timed_out: false,
+                        })),
+                    });
+                }
+                Event::Done(reason) => {
+                    assert_eq!(reason, "end_turn");
+                    break;
+                }
+                Event::Error(e) => panic!("{e}"),
+                _ => {}
+            }
+        }
+        assert_eq!(text, "flag=True|Linux\n[exit code 0]");
         drop(handle);
         let _ = std::fs::remove_dir_all(dir);
     }
