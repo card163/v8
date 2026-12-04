@@ -1,0 +1,21 @@
+[package]
+name = "acp-proxy"
+version = "0.2.0"
+edition = "2021"
+description = "Standalone ACP proxy compatible with V8's remote ACP proxy protocol"
+
+# 独立编译：不属于仓库根 workspace，自带 Cargo.lock 与 target
+[workspace]
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "process", "io-util", "time", "signal", "sync"] }
+tokio-tungstenite = "0.28"
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
