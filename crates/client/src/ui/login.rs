@@ -433,70 +433,6 @@ fn network(app: &mut App, ui: &mut Ui) {
         });
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 点击列表里的某一行能选中它（回归：曾经叠了第二层可点击区域，点击被它吞掉）
-    #[test]
-    fn clicking_a_server_row_selects_it() {
-        let ctx = egui::Context::default();
-        let mut clicked: Vec<usize> = Vec::new();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 300.0));
-        let frame = |events: Vec<egui::Event>, clicked: &mut Vec<usize>| {
-            let input = egui::RawInput {
-                screen_rect: Some(screen),
-                events,
-                ..Default::default()
-            };
-            let mut out = ctx.run_ui(input, |ui| {
-                egui::CentralPanel::default().show(ui, |ui| {
-                    for i in 0..2 {
-                        let p = profiles::Profile {
-                            address: "host".into(),
-                            username: "admin".into(),
-                            fingerprint: String::new(),
-                            name: String::new(),
-                            group: profiles::DEFAULT_GROUP.into(),
-                            color: 0,
-                        };
-                        let r = super::super::switcher::row(
-                            ui,
-                            &p,
-                            None,
-                            super::super::switcher::Row {
-                                index: i,
-                                current: i == 0,
-                                ..Default::default()
-                            },
-                        );
-                        r.context_menu(|ui| {
-                            ui.label("menu");
-                        });
-                        if r.clicked() {
-                            clicked.push(i);
-                        }
-                    }
-                });
-            });
-            out.textures_delta.clear();
-        };
-        frame(vec![], &mut clicked);
-        // 第二行大约在 y = 8 + 32 + 8 + 16 附近
-        let target = egui::pos2(100.0, 8.0 + 58.0 + 8.0 + 29.0);
-        let pointer = |pressed| egui::Event::PointerButton {
-            pos: target,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        };
-        frame(vec![egui::Event::PointerMoved(target)], &mut clicked);
-        frame(vec![pointer(true)], &mut clicked);
-        frame(vec![pointer(false)], &mut clicked);
-        assert_eq!(clicked, [1], "the click did not reach the second row");
-    }
-}
-
 /// 启动时盖在界面上的总密码蒙层：首次使用引导设置，之后每次启动输入一次
 pub fn vault_gate(app: &mut App, ctx: &egui::Context) {
     if app.vault.unlocked() || app.gate.skipped {
@@ -567,7 +503,7 @@ pub fn vault_gate(app: &mut App, ctx: &egui::Context) {
             }
             ui.add_space(20.0);
             let ready = !gate.master.is_empty() && (exists || !gate.master2.is_empty());
-            let label = if exists { tr("解锁") } else { tr("设置") };
+            let label = if exists { tr("解锁") } else { tr("保存") };
             let main = egui::Button::new(
                 RichText::new(label)
                     .font(theme::bold(14.0))
@@ -616,5 +552,69 @@ pub fn vault_gate(app: &mut App, ctx: &egui::Context) {
     }
     if skip {
         app.gate.skipped = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 点击列表里的某一行能选中它（回归：曾经叠了第二层可点击区域，点击被它吞掉）
+    #[test]
+    fn clicking_a_server_row_selects_it() {
+        let ctx = egui::Context::default();
+        let mut clicked: Vec<usize> = Vec::new();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 300.0));
+        let frame = |events: Vec<egui::Event>, clicked: &mut Vec<usize>| {
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    for i in 0..2 {
+                        let p = profiles::Profile {
+                            address: "host".into(),
+                            username: "admin".into(),
+                            fingerprint: String::new(),
+                            name: String::new(),
+                            group: profiles::DEFAULT_GROUP.into(),
+                            color: 0,
+                        };
+                        let r = super::super::switcher::row(
+                            ui,
+                            &p,
+                            None,
+                            super::super::switcher::Row {
+                                index: i,
+                                current: i == 0,
+                                ..Default::default()
+                            },
+                        );
+                        r.context_menu(|ui| {
+                            ui.label("menu");
+                        });
+                        if r.clicked() {
+                            clicked.push(i);
+                        }
+                    }
+                });
+            });
+            out.textures_delta.clear();
+        };
+        frame(vec![], &mut clicked);
+        // 第二行大约在 y = 8 + 32 + 8 + 16 附近
+        let target = egui::pos2(100.0, 8.0 + 58.0 + 8.0 + 29.0);
+        let pointer = |pressed| egui::Event::PointerButton {
+            pos: target,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![egui::Event::PointerMoved(target)], &mut clicked);
+        frame(vec![pointer(true)], &mut clicked);
+        frame(vec![pointer(false)], &mut clicked);
+        assert_eq!(clicked, [1], "the click did not reach the second row");
     }
 }

@@ -1196,7 +1196,6 @@ agent 名称（可选）	agent 名稱（選填）	Agent name (optional)	agent �
 总密码用于加密保存各服务器的登录密码。忘记后无法找回，只能重新输入各服务器密码。	總密碼用於加密儲存各伺服器的登入密碼。忘記後無法找回，只能重新輸入各伺服器密碼。	The master password encrypts the saved server passwords. If you forget it, it cannot be recovered and you will need to re-enter each server password.	マスターパスワードは保存するサーバーのパスワードの暗号化に使われます。忘れると復元できず、各サーバーのパスワードを再入力する必要があります。	마스터 비밀번호는 저장된 서버 비밀번호를 암호화하는 데 사용됩니다. 잊어버리면 복구할 수 없으며 각 서버 비밀번호를 다시 입력해야 합니다.
 重置会删除已保存的全部服务器密码，且无法恢复。	重置會刪除已儲存的全部伺服器密碼，且無法復原。	Resetting deletes all saved server passwords and cannot be undone.	リセットすると保存済みのサーバーパスワードがすべて削除され、元に戻せません。	초기화하면 저장된 모든 서버 비밀번호가 삭제되며 복구할 수 없습니다.
 解锁	解鎖	Unlock	ロック解除	잠금 해제
-设置	設定	Set	設定	설정
 确认重置	確認重置	Confirm reset	リセットを確認	초기화 확인
 忘记密码	忘記密碼	Forgot password	パスワードを忘れた	비밀번호 분실
 暂不设置	暫不設定	Not now	今はしない	나중에

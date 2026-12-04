@@ -978,134 +978,6 @@ fn auth_card(s: &mut Session, ui: &mut Ui) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use egui::text::{CCursor, CCursorRange};
-
-    /// Tab 采用建议：焦点留在输入框，光标在文字末尾
-    /// 点缩略图本身是“查看大图”，点右上角 ✕ 是“移除”，两者互不干扰
-    #[test]
-    fn thumbnail_click_opens_and_cross_removes() {
-        let ctx = egui::Context::default();
-        let texture = ctx.load_texture(
-            "t",
-            egui::ColorImage::new([40, 20], vec![egui::Color32::GREEN; 800]),
-            egui::TextureOptions::LINEAR,
-        );
-        let preview = crate::assistant::Preview {
-            texture,
-            size: [40, 20],
-        };
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 300.0));
-        let origin = std::cell::Cell::new(egui::Pos2::ZERO);
-        let result = std::cell::Cell::new((false, false));
-        let frame = |events: Vec<egui::Event>| {
-            let input = egui::RawInput {
-                screen_rect: Some(screen),
-                events,
-                ..Default::default()
-            };
-            let mut out = ctx.run_ui(input, |ui| {
-                egui::CentralPanel::default().show(ui, |ui| {
-                    origin.set(ui.next_widget_position());
-                    let (open, close) = thumbnail(ui, &preview, 64.0, true, "a.png");
-                    let (o, c) = result.get();
-                    result.set((o || open, c || close));
-                });
-            });
-            out.textures_delta.clear();
-        };
-        let click = |at: egui::Pos2| {
-            let button = |pressed| egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: egui::Modifiers::NONE,
-            };
-            frame(vec![egui::Event::PointerMoved(at)]);
-            frame(vec![button(true)]);
-            frame(vec![button(false)]);
-        };
-        frame(vec![]);
-        let o = origin.get();
-        // 中心：查看大图
-        click(o + egui::vec2(24.0, 40.0));
-        assert_eq!(result.get(), (true, false));
-        result.set((false, false));
-        // 右上角：移除，不触发查看
-        click(o + egui::vec2(64.0 - 11.0, 11.0));
-        assert_eq!(result.get(), (false, true));
-    }
-
-    #[test]
-    fn paste_events_report_text_and_images() {
-        let none = paste_events(&[egui::Event::Copy]);
-        assert!(!none.0 && none.1.is_none());
-        let text = paste_events(&[egui::Event::Paste("hi".into())]);
-        assert!(text.0 && text.1.is_none());
-        let image = egui::ColorImage::new([1, 1], vec![egui::Color32::RED]);
-        let both = paste_events(&[egui::Event::PasteImage(std::sync::Arc::new(image))]);
-        assert!(both.0);
-        assert_eq!(both.1.unwrap().size, [1, 1]);
-    }
-
-    #[test]
-    fn tab_fills_the_suggestion_and_keeps_focus() {
-        let ctx = egui::Context::default();
-        let id = egui::Id::NULL.with(EDIT_ID);
-        let mut text = String::new();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, 300.0));
-        let frame = |events: Vec<egui::Event>, fill: Option<&str>, text: &mut String| {
-            let input = egui::RawInput {
-                screen_rect: Some(screen),
-                events,
-                ..Default::default()
-            };
-            let mut out = ctx.run_ui(input, |ui| {
-                egui::CentralPanel::default().show(ui, |ui| {
-                    if ui.memory(|m| m.has_focus(id)) {
-                        let tab =
-                            ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Tab));
-                        if let (true, Some(tip)) = (tab, fill) {
-                            *text = tip.to_string();
-                            let mut state =
-                                egui::TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
-                            let end = tip.chars().count();
-                            state
-                                .cursor
-                                .set_char_range(Some(CCursorRange::one(CCursor::new(end))));
-                            state.store(ui.ctx(), id);
-                            ui.memory_mut(|m| m.request_focus(id));
-                        }
-                    }
-                    ui.add(egui::TextEdit::multiline(text).id(id).lock_focus(true));
-                });
-            });
-            out.textures_delta.clear();
-        };
-        // 先让输入框获得焦点
-        frame(vec![], None, &mut text);
-        ctx.memory_mut(|m| m.request_focus(id));
-        frame(vec![], None, &mut text);
-        assert!(ctx.memory(|m| m.has_focus(id)));
-        let tab = egui::Event::Key {
-            key: egui::Key::Tab,
-            physical_key: Some(egui::Key::Tab),
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        };
-        frame(vec![tab], Some("restart nginx"), &mut text);
-        frame(vec![], None, &mut text);
-        assert_eq!(text, "restart nginx");
-        assert!(ctx.memory(|m| m.has_focus(id)), "focus was lost");
-        let state = egui::TextEdit::load_state(&ctx, id).unwrap();
-        let range = state.cursor.char_range().unwrap();
-        assert_eq!(range.primary.index.0, 13, "cursor not at the end");
-    }
-}
-
 /// 右侧的历史会话：点击打开，悬停时可删除（要再点一次确认）
 fn history_panel(s: &mut Session, ui: &mut Ui) {
     if !s.assistant.history_open {
@@ -1265,5 +1137,133 @@ fn when(ts: u64, now: u64) -> String {
     } else {
         let (m, day) = crate::history::month_day(ts);
         format!("{m}-{day:02}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::text::{CCursor, CCursorRange};
+
+    /// Tab 采用建议：焦点留在输入框，光标在文字末尾
+    /// 点缩略图本身是“查看大图”，点右上角 ✕ 是“移除”，两者互不干扰
+    #[test]
+    fn thumbnail_click_opens_and_cross_removes() {
+        let ctx = egui::Context::default();
+        let texture = ctx.load_texture(
+            "t",
+            egui::ColorImage::new([40, 20], vec![egui::Color32::GREEN; 800]),
+            egui::TextureOptions::LINEAR,
+        );
+        let preview = crate::assistant::Preview {
+            texture,
+            size: [40, 20],
+        };
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 300.0));
+        let origin = std::cell::Cell::new(egui::Pos2::ZERO);
+        let result = std::cell::Cell::new((false, false));
+        let frame = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    origin.set(ui.next_widget_position());
+                    let (open, close) = thumbnail(ui, &preview, 64.0, true, "a.png");
+                    let (o, c) = result.get();
+                    result.set((o || open, c || close));
+                });
+            });
+            out.textures_delta.clear();
+        };
+        let click = |at: egui::Pos2| {
+            let button = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            frame(vec![egui::Event::PointerMoved(at)]);
+            frame(vec![button(true)]);
+            frame(vec![button(false)]);
+        };
+        frame(vec![]);
+        let o = origin.get();
+        // 中心：查看大图
+        click(o + egui::vec2(24.0, 40.0));
+        assert_eq!(result.get(), (true, false));
+        result.set((false, false));
+        // 右上角：移除，不触发查看
+        click(o + egui::vec2(64.0 - 11.0, 11.0));
+        assert_eq!(result.get(), (false, true));
+    }
+
+    #[test]
+    fn paste_events_report_text_and_images() {
+        let none = paste_events(&[egui::Event::Copy]);
+        assert!(!none.0 && none.1.is_none());
+        let text = paste_events(&[egui::Event::Paste("hi".into())]);
+        assert!(text.0 && text.1.is_none());
+        let image = egui::ColorImage::new([1, 1], vec![egui::Color32::RED]);
+        let both = paste_events(&[egui::Event::PasteImage(std::sync::Arc::new(image))]);
+        assert!(both.0);
+        assert_eq!(both.1.unwrap().size, [1, 1]);
+    }
+
+    #[test]
+    fn tab_fills_the_suggestion_and_keeps_focus() {
+        let ctx = egui::Context::default();
+        let id = egui::Id::NULL.with(EDIT_ID);
+        let mut text = String::new();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, 300.0));
+        let frame = |events: Vec<egui::Event>, fill: Option<&str>, text: &mut String| {
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    if ui.memory(|m| m.has_focus(id)) {
+                        let tab =
+                            ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Tab));
+                        if let (true, Some(tip)) = (tab, fill) {
+                            *text = tip.to_string();
+                            let mut state =
+                                egui::TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
+                            let end = tip.chars().count();
+                            state
+                                .cursor
+                                .set_char_range(Some(CCursorRange::one(CCursor::new(end))));
+                            state.store(ui.ctx(), id);
+                            ui.memory_mut(|m| m.request_focus(id));
+                        }
+                    }
+                    ui.add(egui::TextEdit::multiline(text).id(id).lock_focus(true));
+                });
+            });
+            out.textures_delta.clear();
+        };
+        // 先让输入框获得焦点
+        frame(vec![], None, &mut text);
+        ctx.memory_mut(|m| m.request_focus(id));
+        frame(vec![], None, &mut text);
+        assert!(ctx.memory(|m| m.has_focus(id)));
+        let tab = egui::Event::Key {
+            key: egui::Key::Tab,
+            physical_key: Some(egui::Key::Tab),
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![tab], Some("restart nginx"), &mut text);
+        frame(vec![], None, &mut text);
+        assert_eq!(text, "restart nginx");
+        assert!(ctx.memory(|m| m.has_focus(id)), "focus was lost");
+        let state = egui::TextEdit::load_state(&ctx, id).unwrap();
+        let range = state.cursor.char_range().unwrap();
+        assert_eq!(range.primary.index.0, 13, "cursor not at the end");
     }
 }

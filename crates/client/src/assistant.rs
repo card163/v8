@@ -448,7 +448,7 @@ fn clean_title(raw: &str) -> Option<String> {
     let line = raw.lines().map(str::trim).find(|l| !l.is_empty())?;
     let line = line
         .trim_start_matches(|c: char| c == '#' || c == '*' || c.is_whitespace())
-        .trim_start_matches(|c: char| matches!(c, '"' | '\'' | '“' | '‘' | '「' | '《'))
+        .trim_start_matches(['"', '\'', '“', '‘', '「', '《'])
         .trim_end_matches(|c: char| {
             c.is_whitespace()
                 || matches!(
