@@ -171,6 +171,8 @@ pub enum Event {
     Mode(String),
     Config(Vec<ConfigOption>),
     Commands(Vec<SlashCommand>),
+    /// agent 根据对话内容为会话起的标题
+    Title(String),
     /// agent 预测的下一条提示词；`None` 表示撤回
     Suggestion(Option<String>),
     /// 上下文窗口占用
@@ -311,6 +313,10 @@ pub fn parse_update(params: &Value) -> Option<Event> {
             kind: field("kind"),
             status: field("status"),
         }),
+        "session_info_update" => {
+            let title = update["title"].as_str()?.trim();
+            (!title.is_empty()).then(|| Event::Title(title.chars().take(80).collect()))
+        }
         "current_mode_update" => Some(Event::Mode(field("currentModeId"))),
         "config_option_update" => Some(Event::Config(parse_config(&update["configOptions"]))),
         "available_commands_update" => Some(Event::Commands(
@@ -1410,6 +1416,11 @@ mod tests {
 
         let mode = json!({"update":{"sessionUpdate":"current_mode_update","currentModeId":"plan"}});
         assert!(matches!(parse_update(&mode), Some(Event::Mode(m)) if m == "plan"));
+        let info =
+            json!({"update":{"sessionUpdate":"session_info_update","title":" 排查 nginx 502 "}});
+        assert!(matches!(parse_update(&info), Some(Event::Title(t)) if t == "排查 nginx 502"));
+        let blank = json!({"update":{"sessionUpdate":"session_info_update","title":" "}});
+        assert!(parse_update(&blank).is_none());
         let cmds = json!({"update":{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"compact","description":"c"},{"description":"no name"}]}});
         assert!(
             matches!(parse_update(&cmds), Some(Event::Commands(c)) if c.len() == 1 && c[0].name == "compact")

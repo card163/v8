@@ -1177,3 +1177,16 @@ agent 名称（可选）	agent 名稱（選填）	Agent name (optional)	agent �
 已导出 {} 个服务器	已匯出 {} 個伺服器	Exported {} servers	サーバーを {} 件エクスポートしました	서버 {}개를 내보냈습니다
 导出失败: {}	匯出失敗: {}	Export failed: {}	エクスポートに失敗しました: {}	내보내기 실패: {}
 不是有效的服务器列表文件	不是有效的伺服器清單檔案	Not a valid server list file	有効なサーバー一覧ファイルではありません	올바른 서버 목록 파일이 아닙니다
+历史	歷史	History	履歴	기록
+历史会话	歷史對話	History	会話履歴	대화 기록
+对话会自动保存在这里，可以随时回来继续。	對話會自動儲存在這裡，可以隨時回來繼續。	Conversations are saved here automatically, so you can pick them up anytime.	会話はここに自動保存され、いつでも続きから再開できます。	대화는 여기에 자동 저장되며 언제든 이어서 할 수 있습니다.
+（无标题）	（無標題）	(Untitled)	（無題）	(제목 없음)
+{} 条消息	{} 則訊息	{} messages	{} 件のメッセージ	메시지 {}개
+刚刚	剛剛	Just now	たった今	방금
+{} 分钟前	{} 分鐘前	{} min ago	{} 分前	{}분 전
+{} 小时前	{} 小時前	{} h ago	{} 時間前	{}시간 전
+{} 天前	{} 天前	{} d ago	{} 日前	{}일 전
+确认删除	確認刪除	Confirm delete	削除する	삭제 확인
+删除这段会话	刪除這段對話	Delete this conversation	この会話を削除	이 대화 삭제
+无法保存会话记录	無法儲存對話記錄	Could not save the conversation	会話を保存できません	대화를 저장할 수 없습니다
+无法读取这段会话记录	無法讀取這段對話記錄	Could not read this conversation	この会話を読み込めません	이 대화를 읽을 수 없습니다

@@ -8,6 +8,7 @@ use crate::acp::{
 };
 use crate::agents::{self, AgentConfig};
 use crate::app::{Session, Tag, ToastKind};
+use crate::history::{self, Saved};
 use ops_client::i18n::tr;
 use ops_proto::{Request, Response, FEATURE_EXEC};
 use std::collections::VecDeque;
@@ -248,6 +249,23 @@ pub struct AuthPrompt {
 }
 
 pub struct Assistant {
+    /// 当前对话在历史记录里的编号与创建时间；还没有用户消息时为空
+    conv_id: Option<String>,
+    conv_created: u64,
+    /// 从历史恢复的对话：随下一条消息交给 agent 的前情
+    resume: Option<String>,
+    /// 记录有改动，等 agent 不忙时写入磁盘
+    dirty: bool,
+    /// agent 起的会话标题；没有时用第一条消息
+    title: Option<String>,
+    /// 正在让 agent 给对话起标题：已收到的回复；这一轮不显示在对话里
+    title_turn: Option<String>,
+    title_tried: bool,
+    /// 右侧历史面板：是否展开、会话列表、等待二次确认删除的会话
+    pub history_open: bool,
+    pub records: Vec<history::Meta>,
+    pub records_loaded: bool,
+    pub confirm_delete: Option<String>,
     pub auth: Option<AuthPrompt>,
     last_prompt: Option<Outgoing>,
     /// 权限模式（如 Manual、Auto）与当前模式
@@ -293,6 +311,17 @@ impl Assistant {
         let (sender, events) = channel();
         let agents = agents::load();
         Assistant {
+            conv_id: None,
+            conv_created: 0,
+            resume: None,
+            dirty: false,
+            title: None,
+            title_turn: None,
+            title_tried: false,
+            history_open: true,
+            records: Vec::new(),
+            records_loaded: false,
+            confirm_delete: None,
             auth: None,
             last_prompt: None,
             modes: Vec::new(),
@@ -329,6 +358,11 @@ impl Assistant {
         self.repaint = Some(ctx);
     }
 
+    /// 当前对话在历史里的编号
+    pub fn current_conversation(&self) -> Option<&str> {
+        self.conv_id.as_deref()
+    }
+
     pub fn current(&self) -> Option<&AgentConfig> {
         let id = self.selected.as_ref()?;
         self.agents.iter().find(|a| &a.id == id)
@@ -347,6 +381,13 @@ impl Assistant {
         self.handle = None;
         self.status = Status::Idle;
         self.items.clear();
+        self.conv_id = None;
+        self.resume = None;
+        self.dirty = false;
+        self.title = None;
+        self.title_turn = None;
+        self.title_tried = false;
+        self.confirm_delete = None;
         self.approvals.clear();
         self.permissions.clear();
         self.queued = None;
@@ -402,6 +443,99 @@ fn context(s: &Session) -> String {
     )
 }
 
+/// 取回复的第一行，去掉引号、编号和结尾标点
+fn clean_title(raw: &str) -> Option<String> {
+    let line = raw.lines().map(str::trim).find(|l| !l.is_empty())?;
+    let line = line
+        .trim_start_matches(|c: char| c == '#' || c == '*' || c.is_whitespace())
+        .trim_start_matches(|c: char| matches!(c, '"' | '\'' | '“' | '‘' | '「' | '《'))
+        .trim_end_matches(|c: char| {
+            c.is_whitespace()
+                || matches!(
+                    c,
+                    '"' | '\'' | '”' | '’' | '」' | '》' | '*' | '。' | '.' | '，' | ','
+                )
+        });
+    let line = line
+        .strip_prefix("标题：")
+        .or_else(|| line.strip_prefix("Title:"))
+        .unwrap_or(line)
+        .trim();
+    if line.is_empty() {
+        return None;
+    }
+    let mut title: String = line.chars().take(40).collect();
+    if line.chars().count() > 40 {
+        title.push('…');
+    }
+    Some(title)
+}
+
+fn saved_item(item: &Item) -> Saved {
+    match item {
+        Item::User(t) => Saved::User(t.clone()),
+        Item::Agent(t) => Saved::Agent(t.clone()),
+        Item::Thought(t) => Saved::Thought(t.clone()),
+        Item::Tool {
+            id,
+            title,
+            kind,
+            status,
+        } => Saved::Tool {
+            id: id.clone(),
+            title: title.clone(),
+            kind: kind.clone(),
+            status: status.clone(),
+        },
+        Item::Plan(p) => Saved::Plan(p.clone()),
+        Item::Operation { summary, outcome } => Saved::Operation {
+            summary: summary.clone(),
+            outcome: outcome.clone(),
+        },
+        Item::Note(t) => Saved::Note(t.clone()),
+        Item::Attachments(list) => {
+            Saved::Attachments(list.iter().map(|(n, _)| n.clone()).collect())
+        }
+    }
+}
+
+fn restored_item(item: Saved) -> Item {
+    match item {
+        Saved::User(t) => Item::User(t),
+        Saved::Agent(t) => Item::Agent(t),
+        Saved::Thought(t) => Item::Thought(t),
+        Saved::Tool {
+            id,
+            title,
+            kind,
+            status,
+        } => Item::Tool {
+            id,
+            title,
+            kind,
+            // 上次没有结束的工具调用不会再有进展
+            status: if status == "in_progress" || status == "pending" {
+                "failed".into()
+            } else {
+                status
+            },
+        },
+        Saved::Plan(p) => Item::Plan(p),
+        Saved::Operation { summary, outcome } => Item::Operation {
+            summary,
+            outcome: if outcome.is_empty() {
+                tr("已停止").into()
+            } else {
+                outcome
+            },
+        },
+        Saved::Note(t) => Item::Note(t),
+        Saved::Attachments(names) => {
+            Item::Attachments(names.into_iter().map(|n| (n, None)).collect())
+        }
+    }
+}
+
 impl Session {
     /// agent 还没启动时自动启动，让模型、模式和斜杠命令在输入前就可用
     pub fn assistant_ensure_started(&mut self) {
@@ -442,8 +576,19 @@ impl Session {
             a.history.push(text.clone());
         }
         a.history_pos = None;
-        let message: Outgoing = (text, attachments.into_iter().map(|att| att.part).collect());
+        // 从历史恢复的对话：第一条消息带上前情，agent 才知道之前聊过什么
+        let sent = match a.resume.take() {
+            Some(prev) => format!(
+                "Below is the earlier conversation with this administrator, restored from saved \
+                 history. Use it as context.\n<history>\n{prev}\n</history>\n\n{text}"
+            ),
+            None => text,
+        };
+        let message: Outgoing = (sent, attachments.into_iter().map(|att| att.part).collect());
         a.last_prompt = Some(message.clone());
+        a.dirty = true;
+        self.assistant_persist();
+        let a = &mut self.assistant;
         if a.handle.is_none() {
             let ctx = context(self);
             let a = &mut self.assistant;
@@ -674,6 +819,9 @@ impl Session {
         while let Ok(event) = self.assistant.events.try_recv() {
             self.assistant_event(event);
         }
+        if self.assistant.dirty && self.assistant.status != Status::Busy {
+            self.assistant_persist();
+        }
         None
     }
 
@@ -699,11 +847,21 @@ impl Session {
             Event::Mode(mode) => a.mode = mode,
             Event::Config(config) => a.config = config,
             Event::Commands(commands) => a.commands = commands,
+            Event::Title(title) => {
+                a.title = Some(title);
+                a.dirty = true;
+            }
             Event::Usage { used, size } => a.usage = Some((used, size)),
             // 处理中产生的预测已经过时
             Event::Suggestion(text) => {
                 a.suggestion = text.filter(|_| a.status != Status::Busy);
             }
+            Event::Text(t) if a.title_turn.is_some() => {
+                if let Some(buf) = &mut a.title_turn {
+                    buf.push_str(&t);
+                }
+            }
+            Event::Thought(_) | Event::Tool { .. } if a.title_turn.is_some() => {}
             Event::Text(t) => match a.items.last_mut() {
                 Some(Item::Agent(s)) => s.push_str(&t),
                 _ => a.items.push(Item::Agent(t)),
@@ -801,12 +959,23 @@ impl Session {
                 }
             },
             Event::Done(reason) => {
+                a.dirty = true;
                 a.status = Status::Ready;
-                if reason == "cancelled" {
+                if let Some(raw) = a.title_turn.take() {
+                    if let Some(title) = clean_title(&raw) {
+                        a.title = Some(title);
+                    }
+                } else if reason == "cancelled" {
                     a.items.push(Item::Note(tr("已停止").into()));
+                } else {
+                    self.assistant_name_conversation();
                 }
             }
             Event::Error(e) => {
+                if a.title_turn.take().is_some() {
+                    a.status = Status::Ready;
+                    return;
+                }
                 a.items.push(Item::Note(e));
                 if a.status == Status::Starting {
                     a.handle = None;
@@ -815,6 +984,8 @@ impl Session {
                 }
             }
             Event::Exited(detail) => {
+                a.title_turn = None;
+                a.dirty = true;
                 a.handle = None;
                 a.status = Status::Idle;
                 a.queued = None;
@@ -826,6 +997,121 @@ impl Session {
                 a.items.push(Item::Note(note));
             }
         }
+    }
+
+    /// 第一轮回复结束后，让 agent 用一句话概括对话作标题（只问一次；agent 自己给了标题就不问）
+    fn assistant_name_conversation(&mut self) {
+        let a = &mut self.assistant;
+        let has_reply = a.items.iter().any(|i| matches!(i, Item::Agent(_)));
+        if a.title.is_some() || a.title_tried || !has_reply || a.status != Status::Ready {
+            return;
+        }
+        let Some(h) = &a.handle else {
+            return;
+        };
+        a.title_tried = true;
+        a.title_turn = Some(String::new());
+        a.status = Status::Busy;
+        h.send(Command::Prompt {
+            text: "Write a short title for this conversation so the administrator can find it \
+                   later: at most 20 characters, in the language the administrator used, no \
+                   quotes, no trailing punctuation. Do not use any tools. Reply with the title \
+                   only."
+                .into(),
+            parts: Vec::new(),
+        });
+    }
+
+    /// 记录用的服务器标识
+    fn history_key(&self) -> String {
+        format!("{}@{}", self.username, self.address)
+    }
+
+    /// 把当前对话写入历史；没有用户消息的对话不保存
+    pub fn assistant_persist(&mut self) {
+        let key = self.history_key();
+        let a = &mut self.assistant;
+        a.dirty = false;
+        let items: Vec<Saved> = a.items.iter().map(saved_item).collect();
+        if !items.iter().any(|i| matches!(i, Saved::User(_))) {
+            return;
+        }
+        let now = history::now();
+        if a.conv_id.is_none() {
+            a.conv_id = Some(history::new_id());
+            a.conv_created = now;
+        }
+        let record = history::Record {
+            id: a.conv_id.clone().unwrap_or_default(),
+            title: a.title.clone().unwrap_or_else(|| history::title_of(&items)),
+            agent: a.selected.clone(),
+            created: a.conv_created,
+            updated: now,
+            items,
+        };
+        let result = history::save(&key, &record);
+        a.records_loaded = false;
+        if let Err(e) = result {
+            self.toast(ToastKind::Error, format!("{}: {e}", tr("无法保存会话记录")));
+        }
+    }
+
+    /// 刷新右侧的会话列表
+    pub fn assistant_refresh_records(&mut self) {
+        let key = self.history_key();
+        self.assistant.records = history::list(&key);
+        self.assistant.records_loaded = true;
+    }
+
+    /// 开始新对话：先保存当前的，再结束会话
+    pub fn assistant_new_chat(&mut self) {
+        self.assistant_cancel();
+        if self.assistant.dirty || self.assistant.conv_id.is_some() {
+            self.assistant_persist();
+        }
+        self.assistant.reset();
+    }
+
+    /// 打开历史里的一段对话：显示原来的记录，下一条消息会把前情交给 agent
+    pub fn assistant_open(&mut self, id: &str) {
+        let key = self.history_key();
+        let Some(record) = history::load(&key, id) else {
+            self.toast(ToastKind::Error, tr("无法读取这段会话记录").to_string());
+            self.assistant_refresh_records();
+            return;
+        };
+        self.assistant_new_chat();
+        let a = &mut self.assistant;
+        a.resume = Some(history::transcript(&record.items)).filter(|t| !t.is_empty());
+        a.history = record
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                Saved::User(t) => Some(t.clone()),
+                _ => None,
+            })
+            .collect();
+        a.items = record.items.into_iter().map(restored_item).collect();
+        a.title = Some(record.title).filter(|t| !t.is_empty());
+        a.conv_id = Some(record.id);
+        a.conv_created = record.created;
+        if let Some(agent) = record.agent {
+            if a.agents.iter().any(|x| x.id == agent) {
+                a.selected = Some(agent);
+            }
+        }
+    }
+
+    pub fn assistant_delete_record(&mut self, id: &str) {
+        let key = self.history_key();
+        history::delete(&key, id);
+        // 删掉的是正在进行的对话：之后不再写回
+        if self.assistant.conv_id.as_deref() == Some(id) {
+            self.assistant_cancel();
+            self.assistant.reset();
+        }
+        self.assistant.confirm_delete = None;
+        self.assistant_refresh_records();
     }
 
     pub fn save_agents(&mut self, list: Vec<AgentConfig>) {
@@ -843,6 +1129,19 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn titles_are_cleaned_up() {
+        assert_eq!(
+            clean_title("\n“排查 nginx 502”。\n其他").as_deref(),
+            Some("排查 nginx 502")
+        );
+        assert_eq!(
+            clean_title("## Title: Fix disk").as_deref(),
+            Some("Fix disk")
+        );
+        assert_eq!(clean_title("  \n "), None);
+    }
 
     fn temp_dir() -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("v8-attach-{}", std::process::id()));

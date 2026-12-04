@@ -9,6 +9,7 @@ mod app;
 mod assistant;
 mod avatar;
 mod fonts;
+mod history;
 mod mcp;
 mod panes;
 mod profiles;

@@ -15,41 +15,65 @@ fn open_settings(s: &mut Session) {
 }
 
 pub fn show(s: &mut Session, ui: &mut Ui) {
+    let p = palette(ui);
     let status = s.assistant.status;
-    widgets::header(ui, tr("AI 助手"), |ui| {
-        if widgets::button(ui, tr("设置")) {
-            open_settings(s);
-        }
-        let started = !s.assistant.items.is_empty() || status != Status::Idle;
-        if started && widgets::button(ui, tr("新对话")) {
-            s.assistant_cancel();
-            s.assistant.reset();
-        }
-        agent_picker(s, ui);
+    // 页头：下方一条通栏分割线，右侧历史栏的竖线从这里连到底部状态栏
+    egui::Panel::top("assistant_top")
+        .frame(Frame::new().fill(p.surface).inner_margin(Margin {
+            left: 24,
+            right: 24,
+            top: 18,
+            bottom: 8,
+        }))
+        .show(ui, |ui| {
+            widgets::header(ui, tr("AI 助手"), |ui| {
+                if widgets::button(ui, tr("设置")) {
+                    open_settings(s);
+                }
+                if widgets::button(ui, tr("历史")) {
+                    s.assistant.history_open = !s.assistant.history_open;
+                }
+                let started = !s.assistant.items.is_empty() || status != Status::Idle;
+                if started && widgets::button(ui, tr("新对话")) {
+                    s.assistant_new_chat();
+                }
+                agent_picker(s, ui);
+            });
+        });
+    let body = Frame::new().fill(p.surface).inner_margin(Margin {
+        left: 24,
+        right: 24,
+        top: 12,
+        bottom: 6,
     });
     if s.assistant.agents.is_empty() {
-        if widgets::empty(
-            ui,
-            tr("还没有 AI 助手"),
-            tr("注册一个支持 ACP 的 agent（如 Claude Code、Codex）后，就可以让它帮你排查和处理这台服务器。"),
-            Some(tr("添加 Agent")),
-        ) {
-            open_settings(s);
-        }
+        egui::CentralPanel::default().frame(body).show(ui, |ui| {
+            if widgets::empty(
+                ui,
+                tr("还没有 AI 助手"),
+                tr("注册一个支持 ACP 的 agent（如 Claude Code、Codex）后，就可以让它帮你排查和处理这台服务器。"),
+                Some(tr("添加 Agent")),
+            ) {
+                open_settings(s);
+            }
+        });
         return;
     }
-    if !s.client.supports(FEATURE_EXEC) {
-        widgets::status(
-            ui,
-            Tone::Warn,
-            tr("这台服务器没有开启命令执行（旧版本，或配置了 allow_exec = false），助手无法操作服务器。"),
-        );
-        ui.add_space(4.0);
-    }
     s.assistant_ensure_started();
-    input_bar(s, ui);
-    transcript(s, ui);
-    image_viewer(s, ui);
+    history_panel(s, ui);
+    egui::CentralPanel::default().frame(body).show(ui, |ui| {
+        if !s.client.supports(FEATURE_EXEC) {
+            widgets::status(
+                ui,
+                Tone::Warn,
+                tr("这台服务器没有开启命令执行（旧版本，或配置了 allow_exec = false），助手无法操作服务器。"),
+            );
+            ui.add_space(4.0);
+        }
+        input_bar(s, ui);
+        transcript(s, ui);
+        image_viewer(s, ui);
+    });
 }
 
 fn agent_picker(s: &mut Session, ui: &mut Ui) {
@@ -71,8 +95,7 @@ fn agent_picker(s: &mut Session, ui: &mut Ui) {
         });
     // 切换 agent 等同开始新对话：结束当前会话，下一帧用新的 agent 启动
     if let Some(id) = chosen {
-        s.assistant_cancel();
-        s.assistant.reset();
+        s.assistant_new_chat();
         s.assistant.selected = Some(id);
     }
     let (tone, text) = match s.assistant.status {
@@ -203,8 +226,7 @@ fn composer(s: &mut Session, ui: &mut Ui) {
         }
     }
     if new_chat {
-        s.assistant_cancel();
-        s.assistant.reset();
+        s.assistant_new_chat();
         s.assistant_ensure_started();
     }
     if stop {
@@ -564,8 +586,14 @@ fn options_row(s: &mut Session, ui: &mut Ui) {
                 .iter()
                 .find(|c| c.id == o.current)
                 .map_or(o.current.as_str(), |c| c.name.as_str());
+            // 模型本身一目了然；其余选项带上名称，避免只看到 Off / On 不知所指
+            let label = if o.category == "model" || o.name.is_empty() {
+                current.to_string()
+            } else {
+                format!("{}: {}", o.name, current)
+            };
             egui::ComboBox::from_id_salt(("assistant_cfg", &o.id))
-                .selected_text(RichText::new(current).color(p.muted))
+                .selected_text(RichText::new(label).color(p.muted))
                 .show_ui(ui, |ui| {
                     for c in &o.options {
                         let on = c.id == o.current;
@@ -849,8 +877,7 @@ fn transcript(s: &mut Session, ui: &mut Ui) {
                             ui.add(
                                 egui::Label::new(RichText::new(format!("$ {summary}")).monospace())
                                     .truncate(),
-                            )
-                            .on_hover_text(summary);
+                            );
                         });
                     }
                     Item::Attachments(list) => {
@@ -1076,5 +1103,167 @@ mod tests {
         let state = egui::TextEdit::load_state(&ctx, id).unwrap();
         let range = state.cursor.char_range().unwrap();
         assert_eq!(range.primary.index.0, 13, "cursor not at the end");
+    }
+}
+
+/// 右侧的历史会话：点击打开，悬停时可删除（要再点一次确认）
+fn history_panel(s: &mut Session, ui: &mut Ui) {
+    if !s.assistant.history_open {
+        return;
+    }
+    if !s.assistant.records_loaded {
+        s.assistant_refresh_records();
+    }
+    let p = palette(ui);
+    let current = s.assistant.current_conversation().map(str::to_string);
+    let mut open: Option<String> = None;
+    let mut delete: Option<String> = None;
+    let mut new_chat = false;
+    let started = !s.assistant.items.is_empty() || s.assistant.status != Status::Idle;
+    egui::Panel::right("assistant_history")
+        .resizable(true)
+        .default_size(240.0)
+        .size_range(180.0..=380.0)
+        .frame(
+            Frame::new()
+                .fill(p.surface)
+                .inner_margin(Margin::symmetric(10, 10)),
+        )
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(tr("历史会话")).font(theme::bold(13.5)));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if started && widgets::button(ui, tr("新对话")) {
+                        new_chat = true;
+                    }
+                });
+            });
+            ui.add_space(4.0);
+            if s.assistant.records.is_empty() {
+                widgets::muted(ui, tr("对话会自动保存在这里，可以随时回来继续。"));
+                return;
+            }
+            let now = crate::history::now();
+            egui::ScrollArea::vertical()
+                .auto_shrink(false)
+                .show(ui, |ui| {
+                    ui.set_max_width(ui.available_width() - 8.0);
+                    for r in &s.assistant.records {
+                        let on = current.as_deref() == Some(r.id.as_str());
+                        let confirming =
+                            s.assistant.confirm_delete.as_deref() == Some(r.id.as_str());
+                        let (rect, response) = ui.allocate_exact_size(
+                            egui::vec2(ui.available_width(), 46.0),
+                            egui::Sense::click(),
+                        );
+                        if on || response.hovered() {
+                            let fill = if on { p.tint } else { p.sunken };
+                            ui.painter().rect_filled(rect, theme::R_CONTROL, fill);
+                        }
+                        let inner = rect.shrink2(egui::vec2(8.0, 5.0));
+                        let title = if r.title.is_empty() {
+                            tr("（无标题）").to_string()
+                        } else {
+                            r.title.clone()
+                        };
+                        let font = egui::FontId::proportional(13.0);
+                        let clip = ui
+                            .painter()
+                            .with_clip_rect(inner.with_max_x(inner.max.x - 22.0));
+                        clip.text(
+                            inner.left_top(),
+                            egui::Align2::LEFT_TOP,
+                            title,
+                            font,
+                            p.text,
+                        );
+                        let meta =
+                            format!("{} · {}", when(r.updated, now), tf!("{} 条消息", r.turns));
+                        ui.painter().text(
+                            inner.left_bottom(),
+                            egui::Align2::LEFT_BOTTOM,
+                            meta,
+                            egui::FontId::proportional(11.5),
+                            p.muted,
+                        );
+                        // 右上角的删除
+                        let x = egui::Rect::from_center_size(
+                            egui::pos2(rect.right() - 14.0, rect.top() + 14.0),
+                            egui::Vec2::splat(20.0),
+                        );
+                        let mut x_clicked = false;
+                        if response.hovered() || confirming {
+                            let xr = ui.interact(
+                                x,
+                                ui.scope_id().with(("del", &r.id)),
+                                egui::Sense::click(),
+                            );
+                            let color = if confirming || xr.hovered() {
+                                p.bad
+                            } else {
+                                p.muted
+                            };
+                            let text = if confirming {
+                                tr("确认删除")
+                            } else {
+                                "✕"
+                            };
+                            let anchor = if confirming {
+                                egui::Align2::RIGHT_CENTER
+                            } else {
+                                egui::Align2::CENTER_CENTER
+                            };
+                            let at = if confirming {
+                                egui::pos2(rect.right() - 6.0, x.center().y)
+                            } else {
+                                x.center()
+                            };
+                            ui.painter().text(
+                                at,
+                                anchor,
+                                text,
+                                egui::FontId::proportional(12.0),
+                                color,
+                            );
+                            x_clicked = xr.on_hover_text(tr("删除这段会话")).clicked();
+                        }
+                        if x_clicked {
+                            if confirming {
+                                delete = Some(r.id.clone());
+                            } else {
+                                s.assistant.confirm_delete = Some(r.id.clone());
+                            }
+                        } else if response.clicked() && !on {
+                            open = Some(r.id.clone());
+                        }
+                    }
+                });
+        });
+    if new_chat {
+        s.assistant_new_chat();
+        s.assistant_ensure_started();
+    }
+    if let Some(id) = delete {
+        s.assistant_delete_record(&id);
+    } else if let Some(id) = open {
+        s.assistant_open(&id);
+        s.assistant_ensure_started();
+    }
+}
+
+/// 相对时间：刚刚、几分钟前、几小时前；更早的显示日期
+fn when(ts: u64, now: u64) -> String {
+    let d = now.saturating_sub(ts);
+    if d < 60 {
+        tr("刚刚").to_string()
+    } else if d < 3600 {
+        tf!("{} 分钟前", d / 60)
+    } else if d < 86_400 {
+        tf!("{} 小时前", d / 3600)
+    } else if d < 7 * 86_400 {
+        tf!("{} 天前", d / 86_400)
+    } else {
+        let (m, day) = crate::history::month_day(ts);
+        format!("{m}-{day:02}")
     }
 }

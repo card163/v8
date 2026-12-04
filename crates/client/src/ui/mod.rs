@@ -165,7 +165,7 @@ fn site_list(s: &Session) -> bool {
 /// 页面是否自带左栏
 fn has_side_panel(s: &Session) -> bool {
     match s.page {
-        Page::Cron => true,
+        Page::Cron | Page::Assistant => true,
         Page::Web => !site_list(s),
         _ => false,
     }

@@ -15,7 +15,7 @@ use ops_client::tf;
 /// 并排显示时主内容区至少保留的宽度
 fn min_main(s: &Session) -> f32 {
     // 自带左栏的页面需要更宽
-    let base = if super::has_side_panel(s) {
+    let base = if super::has_side_panel(s) && s.page != super::Page::Assistant {
         720.0
     } else {
         520.0
