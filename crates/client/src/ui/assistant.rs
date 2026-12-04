@@ -1075,28 +1075,28 @@ fn history_panel(s: &mut Session, ui: &mut Ui) {
                             } else {
                                 p.muted
                             };
-                            let text = if confirming {
-                                tr("确认删除")
+                            if confirming {
+                                ui.painter().text(
+                                    egui::pos2(rect.right() - 6.0, x.center().y),
+                                    egui::Align2::RIGHT_CENTER,
+                                    tr("确认删除"),
+                                    egui::FontId::proportional(12.0),
+                                    color,
+                                );
                             } else {
-                                "✕"
-                            };
-                            let anchor = if confirming {
-                                egui::Align2::RIGHT_CENTER
-                            } else {
-                                egui::Align2::CENTER_CENTER
-                            };
-                            let at = if confirming {
-                                egui::pos2(rect.right() - 6.0, x.center().y)
-                            } else {
-                                x.center()
-                            };
-                            ui.painter().text(
-                                at,
-                                anchor,
-                                text,
-                                egui::FontId::proportional(12.0),
-                                color,
-                            );
+                                let area = egui::Rect::from_center_size(
+                                    x.center(),
+                                    egui::Vec2::splat(15.0),
+                                );
+                                super::icons::paint(
+                                    ui.painter(),
+                                    area,
+                                    super::icons::Icon::Close,
+                                    color,
+                                    p.surface,
+                                    false,
+                                );
+                            }
                             x_clicked = xr.on_hover_text(tr("删除这段会话")).clicked();
                         }
                         if x_clicked {

@@ -55,7 +55,10 @@ fn statusbar(s: &mut Session, ui: &mut Ui) {
             ui.horizontal(|ui| {
                 ui.spacing_mut().interact_size.y = 22.0;
                 let p = palette(ui);
-                let who = format!("{}@{}", s.username, s.address);
+                let who = match s.name.trim() {
+                    "" => format!("{}@{}", s.username, s.address),
+                    name => format!("{name} · {}@{}", s.username, s.address),
+                };
                 if chip(ui, p.ok, &who)
                     .on_hover_text(tr("查看连接信息与账户设置"))
                     .clicked()
