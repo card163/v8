@@ -171,20 +171,35 @@ pub fn save(list: &[AgentConfig]) -> Result<()> {
 
 /// 图形界面启动的程序往往只有最精简的 PATH，补上常见的安装位置
 pub fn search_path() -> String {
-    let mut dirs: Vec<String> = std::env::var("PATH")
-        .unwrap_or_default()
-        .split(':')
-        .filter(|d| !d.is_empty())
-        .map(str::to_string)
-        .collect();
-    let mut extra = vec![
-        "/opt/homebrew/bin".to_string(),
-        "/opt/homebrew/sbin".into(),
-        "/usr/local/bin".into(),
-    ];
+    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).collect())
+        .unwrap_or_default();
+    dirs.retain(|d| !d.as_os_str().is_empty());
+    let mut extra: Vec<PathBuf> = Vec::new();
+    #[cfg(windows)]
+    {
+        // 安装 Node.js 后本程序若未重启，拿到的仍是旧 PATH，直接补上默认位置
+        for var in ["ProgramFiles", "ProgramFiles(x86)"] {
+            if let Some(d) = std::env::var_os(var) {
+                extra.push(PathBuf::from(d).join("nodejs"));
+            }
+        }
+        if let Some(d) = std::env::var_os("LOCALAPPDATA") {
+            extra.push(PathBuf::from(&d).join("Programs").join("nodejs"));
+            extra.push(PathBuf::from(&d).join("Volta").join("bin"));
+        }
+        if let Some(d) = std::env::var_os("APPDATA") {
+            extra.push(PathBuf::from(d).join("npm"));
+        }
+        if let Some(d) = std::env::var_os("NVM_SYMLINK") {
+            extra.push(PathBuf::from(d));
+        }
+    }
+    #[cfg(not(windows))]
+    extra.extend(["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"].map(PathBuf::from));
     if let Some(home) = dirs::home_dir() {
         for d in [".local/bin", ".cargo/bin", ".volta/bin", ".bun/bin"] {
-            extra.push(home.join(d).to_string_lossy().into_owned());
+            extra.push(home.join(d));
         }
     }
     for d in extra {
@@ -192,16 +207,38 @@ pub fn search_path() -> String {
             dirs.push(d);
         }
     }
-    dirs.join(":")
+    std::env::join_paths(dirs)
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// 某目录下 `program` 的实际文件；Windows 上依次尝试 .exe/.cmd 等可执行扩展名
+fn locate_in(dir: &std::path::Path, program: &str) -> Option<PathBuf> {
+    let plain = dir.join(program);
+    #[cfg(windows)]
+    {
+        let has_ext = std::path::Path::new(program).extension().is_some();
+        if has_ext && plain.is_file() {
+            return Some(plain);
+        }
+        for ext in ["exe", "cmd", "bat", "com"] {
+            let p = dir.join(format!("{program}.{ext}"));
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+        None
+    }
+    #[cfg(not(windows))]
+    plain.is_file().then_some(plain)
 }
 
 pub fn resolve(program: &str, path: &str) -> PathBuf {
-    if program.contains('/') {
+    if program.contains('/') || program.contains(std::path::MAIN_SEPARATOR) {
         return PathBuf::from(program);
     }
-    path.split(':')
-        .map(|d| PathBuf::from(d).join(program))
-        .find(|p| p.is_file())
+    std::env::split_paths(path)
+        .find_map(|d| locate_in(&d, program))
         .unwrap_or_else(|| PathBuf::from(program))
 }
 
@@ -278,20 +315,17 @@ fn signed_in(spec: &Spec) -> bool {
 /// 适配器的候选位置：私有安装目录、PATH、`~/.local/<名称>/bin`
 fn find_adapter(spec: &Spec) -> Option<PathBuf> {
     let mut candidates = Vec::new();
+    // npm 的 --prefix 在 Unix 下把命令放在 bin/，Windows 下直接放在 prefix 根目录
     if let Ok(dir) = install_dir(spec) {
-        candidates.push(dir.join("bin").join(spec.bin));
+        candidates.push(dir.join("bin"));
+        candidates.push(dir);
     }
     if let Some(home) = dirs::home_dir() {
-        candidates.push(
-            home.join(".local")
-                .join(spec.bin)
-                .join("bin")
-                .join(spec.bin),
-        );
+        candidates.push(home.join(".local").join(spec.bin).join("bin"));
     }
     candidates
         .into_iter()
-        .find(|p| p.is_file())
+        .find_map(|d| locate_in(&d, spec.bin))
         .or_else(|| find(spec.bin))
 }
 
