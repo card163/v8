@@ -11,6 +11,7 @@ use eframe::egui::{
 use ops_client::i18n::tr;
 use ops_client::tf;
 use ops_proto::Service;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub const WIDTH: f32 = 76.0;
 const ITEM: Vec2 = Vec2::new(44.0, 40.0);
@@ -49,13 +50,31 @@ fn spacing(height: f32) -> f32 {
 
 /// 让一块区域可以拖动窗口，双击切换最大化。须在其上的控件之前调用。
 pub fn drag_area(ui: &mut Ui, area: Rect, id: &str) {
+    // 最大化动画期间窗口尺寸连续变化、每帧都要重新布局；
+    // 期间忽略重复的双击与拖动，避免指令叠加造成卡顿和界面错乱
+    const COOLDOWN: f64 = 0.9;
+    // 双击的两次按下间隔内，手抖产生的拖动不应触发窗口拖动
+    const DOUBLE_CLICK: f64 = 0.5;
     let response = ui.interact(area, egui::Id::unique(id), Sense::click_and_drag());
+    // 记录上次切换与点击的时间（f64 位模式存入原子量）
+    static TOGGLED: AtomicU64 = AtomicU64::new(0);
+    static CLICKED: AtomicU64 = AtomicU64::new(0);
+    let now = ui.input(|i| i.time);
+    let age = |cell: &AtomicU64| now - f64::from_bits(cell.load(Ordering::Relaxed));
+    let ctx = ui.ctx().clone();
+    let animating = age(&TOGGLED) < COOLDOWN;
     if response.double_clicked() {
-        let maximized = ui.input(|i| i.viewport().maximized.unwrap_or(false));
-        ui.ctx()
-            .send_viewport_cmd(ViewportCommand::Maximized(!maximized));
+        if !animating {
+            let maximized = ui.input(|i| i.viewport().maximized.unwrap_or(false));
+            ctx.send_viewport_cmd(ViewportCommand::Maximized(!maximized));
+            TOGGLED.store(now.to_bits(), Ordering::Relaxed);
+        }
     } else if response.drag_started() {
-        ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
+        if !animating && age(&CLICKED) > DOUBLE_CLICK {
+            ctx.send_viewport_cmd(ViewportCommand::StartDrag);
+        }
+    } else if response.clicked() {
+        CLICKED.store(now.to_bits(), Ordering::Relaxed);
     }
 }
 

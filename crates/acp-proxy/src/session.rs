@@ -286,7 +286,11 @@ async fn run(stream: TcpStream, peer: SocketAddr, cfg: &Config) -> Result<(), St
         .kill_on_drop(true)
         .spawn()
         .map_err(|e| format!("cannot start agent {:?}: {e}", agent.program))?;
-    log!("{peer}: session started (agent {}, pid {:?})", agent.name, child.id());
+    log!(
+        "{peer}: session started (agent {}, pid {:?})",
+        agent.name,
+        child.id()
+    );
     let stdin = child.stdin.take().ok_or("stdin")?;
     let stdout = child.stdout.take().ok_or("stdout")?;
     let stderr = child.stderr.take().ok_or("stderr")?;
@@ -320,7 +324,10 @@ async fn run(stream: TcpStream, peer: SocketAddr, cfg: &Config) -> Result<(), St
     let writer = {
         let closing = closing.clone();
         tokio::spawn(async move {
-            let mut ping = interval_at(Instant::now() + Duration::from_secs(30), Duration::from_secs(30));
+            let mut ping = interval_at(
+                Instant::now() + Duration::from_secs(30),
+                Duration::from_secs(30),
+            );
             loop {
                 tokio::select! {
                     text = client_rx.recv() => match text {
@@ -376,7 +383,10 @@ async fn run(stream: TcpStream, peer: SocketAddr, cfg: &Config) -> Result<(), St
     agent_writer.abort();
     let _ = child.start_kill();
     closing.notify_one();
-    if tokio::time::timeout(Duration::from_secs(2), writer).await.is_err() {
+    if tokio::time::timeout(Duration::from_secs(2), writer)
+        .await
+        .is_err()
+    {
         log!("{peer}: client too slow to drain, dropping");
     }
     log!("{peer}: session ended ({reason})");

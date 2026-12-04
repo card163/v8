@@ -114,8 +114,14 @@ mod tests {
 
     #[test]
     fn query_values_are_decoded() {
-        assert_eq!(query_param("token=a%20b&agent=Claude+Code", "token").as_deref(), Some("a b"));
-        assert_eq!(query_param("token=a%20b&agent=Claude+Code", "agent").as_deref(), Some("Claude Code"));
+        assert_eq!(
+            query_param("token=a%20b&agent=Claude+Code", "token").as_deref(),
+            Some("a b")
+        );
+        assert_eq!(
+            query_param("token=a%20b&agent=Claude+Code", "agent").as_deref(),
+            Some("Claude Code")
+        );
         assert_eq!(query_param("x=1", "token"), None);
     }
 
@@ -139,7 +145,9 @@ mod tests {
         assert!(v6.contains("fd12::1".parse().unwrap()));
         // IPv4 映射的 IPv6 来源按 IPv4 比较
         assert!(net.contains("::ffff:10.1.1.1".parse().unwrap()));
-        assert!(Cidr::parse("0.0.0.0/0").unwrap().contains("8.8.8.8".parse().unwrap()));
+        assert!(Cidr::parse("0.0.0.0/0")
+            .unwrap()
+            .contains("8.8.8.8".parse().unwrap()));
         assert!(Cidr::parse("10.0.0.0/33").is_err());
         assert!(Cidr::parse("nope").is_err());
     }

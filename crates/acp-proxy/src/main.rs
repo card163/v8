@@ -66,11 +66,15 @@ fn parse_agent(entry: &str) -> Result<Agent, String> {
         _ => (None, entry),
     };
     let mut parts = command.split_whitespace().map(String::from);
-    let program = parts.next().ok_or_else(|| format!("empty agent command: {entry:?}"))?;
-    let name = name.unwrap_or_else(|| {
-        program.rsplit('/').next().unwrap_or(&program).to_string()
-    });
-    Ok(Agent { name, program, args: parts.collect() })
+    let program = parts
+        .next()
+        .ok_or_else(|| format!("empty agent command: {entry:?}"))?;
+    let name = name.unwrap_or_else(|| program.rsplit('/').next().unwrap_or(&program).to_string());
+    Ok(Agent {
+        name,
+        program,
+        args: parts.collect(),
+    })
 }
 
 fn parse_args() -> Result<Config, String> {
@@ -116,7 +120,8 @@ fn parse_args() -> Result<Config, String> {
 
     let mut entries = agents_cli;
     if let Some(file) = get("agents_file", "ACP_AGENTS_FILE") {
-        let text = std::fs::read_to_string(&file).map_err(|e| format!("cannot read {file}: {e}"))?;
+        let text =
+            std::fs::read_to_string(&file).map_err(|e| format!("cannot read {file}: {e}"))?;
         entries.extend(
             text.lines()
                 .map(str::trim)
@@ -135,7 +140,10 @@ fn parse_args() -> Result<Config, String> {
     let mut agents: Vec<Agent> = Vec::new();
     for e in &entries {
         let agent = parse_agent(e)?;
-        if agents.iter().any(|a| a.name.eq_ignore_ascii_case(&agent.name)) {
+        if agents
+            .iter()
+            .any(|a| a.name.eq_ignore_ascii_case(&agent.name))
+        {
             return Err(format!("duplicate agent name: {}", agent.name));
         }
         agents.push(agent);
@@ -161,7 +169,15 @@ fn parse_args() -> Result<Config, String> {
         .map(|s| s.parse().map_err(|e| format!("bad --max-conn: {e}")))
         .transpose()?
         .unwrap_or(4);
-    Ok(Config { token, listen, agents, default_agent, cwd: get("cwd", "ACP_CWD"), max_conn, allow })
+    Ok(Config {
+        token,
+        listen,
+        agents,
+        default_agent,
+        cwd: get("cwd", "ACP_CWD"),
+        max_conn,
+        allow,
+    })
 }
 
 #[tokio::main]
@@ -178,7 +194,11 @@ async fn main() {
         std::process::exit(1);
     });
     let names: Vec<&str> = cfg.agents.iter().map(|a| a.name.as_str()).collect();
-    log!("listening on ws://{}/ , agents: {}", cfg.listen, names.join(", "));
+    log!(
+        "listening on ws://{}/ , agents: {}",
+        cfg.listen,
+        names.join(", ")
+    );
     let slots = Arc::new(Semaphore::new(cfg.max_conn));
 
     loop {
@@ -208,7 +228,10 @@ mod tests {
     #[test]
     fn agent_entries() {
         let a = parse_agent("Codex=codex-acp --flag x=1").unwrap();
-        assert_eq!((a.name.as_str(), a.program.as_str()), ("Codex", "codex-acp"));
+        assert_eq!(
+            (a.name.as_str(), a.program.as_str()),
+            ("Codex", "codex-acp")
+        );
         assert_eq!(a.args, ["--flag", "x=1"]);
         let b = parse_agent("/usr/local/bin/claude-agent-acp").unwrap();
         assert_eq!(b.name, "claude-agent-acp");

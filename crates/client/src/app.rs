@@ -1506,6 +1506,9 @@ pub struct App {
     window_login: Option<bool>,
     /// 登录窗口当前高度
     login_height: f32,
+    /// 上次看到的窗口内容尺寸与变化时刻，用于缩放后补画几帧
+    last_size: egui::Vec2,
+    resized_at: f64,
 }
 
 impl App {
@@ -1544,6 +1547,8 @@ impl App {
             early: Vec::new(),
             window_login: None,
             login_height: ui::login::HEIGHT,
+            last_size: egui::Vec2::ZERO,
+            resized_at: f64::NEG_INFINITY,
         };
         if !app.profiles.is_empty() {
             app.select_profile(0);
@@ -1907,6 +1912,17 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.fit_window(self.session.is_none());
+        // macOS 最大化动画结束后，渲染表面偶尔还停在旧尺寸，画面被拉伸；
+        // 尺寸变化后的一小段时间内低频补绘（动画期间的帧由系统的缩放事件驱动，不额外加帧），让表面追上窗口
+        let (size, now) = ui.ctx().input(|i| (i.content_rect().size(), i.time));
+        if (size - self.last_size).abs().max_elem() > 0.5 {
+            self.last_size = size;
+            self.resized_at = now;
+        }
+        if now - self.resized_at < 0.8 {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
+        }
         if self.session.is_some() {
             ui::main_screen(self, ui);
         } else {

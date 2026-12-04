@@ -81,7 +81,11 @@ async fn initialize(ws: &mut Ws, v8_tools: bool) -> Value {
     if v8_tools {
         params["clientCapabilities"]["_meta"] = json!({"v8.tools": true});
     }
-    send(ws, json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":params})).await;
+    send(
+        ws,
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":params}),
+    )
+    .await;
     next(ws).await
 }
 
@@ -91,17 +95,34 @@ async fn handshake_auth_agent_selection_and_token_isolation() {
 
     // 任意路径都可以；V8 连的是 `/`
     assert_eq!(status_of(connect(18781, "").await.err().unwrap()), 401);
-    assert_eq!(status_of(connect(18781, "?token=nope").await.err().unwrap()), 401);
     assert_eq!(
-        status_of(connect(18781, &format!("?token={TOKEN}&agent=ghost")).await.err().unwrap()),
+        status_of(connect(18781, "?token=nope").await.err().unwrap()),
+        401
+    );
+    assert_eq!(
+        status_of(
+            connect(18781, &format!("?token={TOKEN}&agent=ghost"))
+                .await
+                .err()
+                .unwrap()
+        ),
         404
     );
 
     // 令牌在查询串里；agent 名称不区分大小写；未指定时用第一个
-    let mut ws = connect(18781, &format!("?token={TOKEN}&agent=fAkE")).await.unwrap();
+    let mut ws = connect(18781, &format!("?token={TOKEN}&agent=fAkE"))
+        .await
+        .unwrap();
     let reply = initialize(&mut ws, false).await;
-    assert_eq!(reply["result"]["agentCapabilities"]["mcpCapabilities"]["http"], true);
-    assert_eq!(reply["result"]["_leaked_token"], Value::Null, "token must not reach the agent");
+    assert_eq!(
+        reply["result"]["agentCapabilities"]["mcpCapabilities"]["http"],
+        true
+    );
+    assert_eq!(
+        reply["result"]["_leaked_token"],
+        Value::Null,
+        "token must not reach the agent"
+    );
     assert!(connect(18781, &format!("?token={TOKEN}")).await.is_ok());
 
     // 百分号编码的令牌（`-` 写成 %2D）
@@ -110,7 +131,8 @@ async fn handshake_auth_agent_selection_and_token_isolation() {
 
     // Authorization: Bearer
     let mut req = "ws://127.0.0.1:18781/".into_client_request().unwrap();
-    req.headers_mut().insert("Authorization", format!("Bearer {TOKEN}").parse().unwrap());
+    req.headers_mut()
+        .insert("Authorization", format!("Bearer {TOKEN}").parse().unwrap());
     assert!(tokio_tungstenite::connect_async(req).await.is_ok());
 }
 
@@ -119,7 +141,10 @@ async fn default_agent_option() {
     let _p = start(18782, &["--default-agent", "NoHttp"]).await;
     let mut ws = connect(18782, &format!("?token={TOKEN}")).await.unwrap();
     let reply = initialize(&mut ws, false).await;
-    assert_eq!(reply["result"]["agentCapabilities"]["mcpCapabilities"]["http"], false);
+    assert_eq!(
+        reply["result"]["agentCapabilities"]["mcpCapabilities"]["http"],
+        false
+    );
 }
 
 #[tokio::test]
@@ -128,25 +153,38 @@ async fn missing_working_directory_is_replaced() {
     let mut ws = connect(18783, &format!("?token={TOKEN}")).await.unwrap();
     initialize(&mut ws, false).await;
 
-    send(&mut ws, json!({"jsonrpc":"2.0","id":2,"method":"session/new",
-        "params":{"cwd":"/definitely/not/here","mcpServers":[]}})).await;
+    send(
+        &mut ws,
+        json!({"jsonrpc":"2.0","id":2,"method":"session/new",
+        "params":{"cwd":"/definitely/not/here","mcpServers":[]}}),
+    )
+    .await;
     let reply = next(&mut ws).await;
-    let cwd = reply["result"]["received"]["cwd"].as_str().unwrap().to_string();
+    let cwd = reply["result"]["received"]["cwd"]
+        .as_str()
+        .unwrap()
+        .to_string();
     assert!(std::path::Path::new(&cwd).is_dir());
     assert_ne!(cwd, "/definitely/not/here");
     // 没要 V8 工具时不动 mcpServers
     assert_eq!(reply["result"]["received"]["mcpServers"], json!([]));
 
     // 存在的目录原样保留
-    send(&mut ws, json!({"jsonrpc":"2.0","id":3,"method":"session/new",
-        "params":{"cwd":"/","mcpServers":[]}})).await;
+    send(
+        &mut ws,
+        json!({"jsonrpc":"2.0","id":3,"method":"session/new",
+        "params":{"cwd":"/","mcpServers":[]}}),
+    )
+    .await;
     assert_eq!(next(&mut ws).await["result"]["received"]["cwd"], "/");
 }
 
 #[tokio::test]
 async fn v8_server_tools_round_trip() {
     let _p = start(18784, &[]).await;
-    let mut ws = connect(18784, &format!("?token={TOKEN}&agent=Fake")).await.unwrap();
+    let mut ws = connect(18784, &format!("?token={TOKEN}&agent=Fake"))
+        .await
+        .unwrap();
     initialize(&mut ws, true).await;
 
     send(&mut ws, json!({"jsonrpc":"2.0","id":2,"method":"session/new",
@@ -159,7 +197,11 @@ async fn v8_server_tools_round_trip() {
     assert_eq!(request["params"]["args"]["command"], "uname");
     let id = request["id"].clone();
     assert!(id.as_str().unwrap().starts_with("v8-req-"));
-    send(&mut ws, json!({"jsonrpc":"2.0","id":id,"result":{"text":"Linux from the V8 server"}})).await;
+    send(
+        &mut ws,
+        json!({"jsonrpc":"2.0","id":id,"result":{"text":"Linux from the V8 server"}}),
+    )
+    .await;
 
     let reply = next(&mut ws).await;
     assert_eq!(reply["id"], 2);
@@ -170,19 +212,31 @@ async fn v8_server_tools_round_trip() {
     );
     assert_eq!(reply["result"]["tool"]["isError"], false);
     // 原有的 mcpServers 保留，再追加 v8 的；本机工具被关闭
-    let names: Vec<&str> = received["mcpServers"].as_array().unwrap().iter()
-        .map(|s| s["name"].as_str().unwrap()).collect();
+    let names: Vec<&str> = received["mcpServers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["name"].as_str().unwrap())
+        .collect();
     assert_eq!(names, ["mine", "v8"]);
-    let denied = received["_meta"]["claudeCode"]["options"]["disallowedTools"].as_array().unwrap();
+    let denied = received["_meta"]["claudeCode"]["options"]["disallowedTools"]
+        .as_array()
+        .unwrap();
     assert!(denied.iter().any(|t| t == "Bash") && denied.iter().any(|t| t == "Write"));
 }
 
 #[tokio::test]
 async fn v8_tools_need_http_mcp_support() {
     let _p = start(18785, &[]).await;
-    let mut ws = connect(18785, &format!("?token={TOKEN}&agent=NoHttp")).await.unwrap();
+    let mut ws = connect(18785, &format!("?token={TOKEN}&agent=NoHttp"))
+        .await
+        .unwrap();
     initialize(&mut ws, true).await;
-    send(&mut ws, json!({"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/"}})).await;
+    send(
+        &mut ws,
+        json!({"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/"}}),
+    )
+    .await;
     let reply = next(&mut ws).await;
     assert_eq!(reply["id"], 2);
     assert_eq!(reply["error"]["code"], -32603);
@@ -214,5 +268,8 @@ async fn closes_when_agent_exits() {
     })
     .await
     .unwrap();
-    assert!(matches!(end, None | Some(Ok(Message::Close(_))) | Some(Err(_))));
+    assert!(matches!(
+        end,
+        None | Some(Ok(Message::Close(_))) | Some(Err(_))
+    ));
 }
