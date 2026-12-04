@@ -1324,6 +1324,12 @@ async fn run(
     let code = status
         .and_then(|s| s.code())
         .map_or(String::new(), |c| ops_client::tf!("（退出码 {}）", c));
+    // 没有任何错误输出时，至少带上实际启动的命令，便于定位
+    let errors = if errors.trim().is_empty() {
+        crate::agents::resolve(&program, &path).display().to_string()
+    } else {
+        errors
+    };
     on_event(Event::Exited(format!("{}{code}", errors.trim())));
     Ok(())
 }

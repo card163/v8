@@ -194,6 +194,15 @@ pub fn search_path() -> String {
         if let Some(d) = std::env::var_os("NVM_SYMLINK") {
             extra.push(PathBuf::from(d));
         }
+        // fnm 每个终端的 multishell 目录是临时的，改用它的默认版本别名
+        let fnm_roots = [
+            std::env::var_os("FNM_DIR").map(PathBuf::from),
+            std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("fnm")),
+            std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("fnm")),
+        ];
+        for root in fnm_roots.into_iter().flatten() {
+            extra.push(root.join("aliases").join("default"));
+        }
     }
     #[cfg(not(windows))]
     extra.extend(["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"].map(PathBuf::from));
