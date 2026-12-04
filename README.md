@@ -30,11 +30,11 @@ scripts/build-server.sh all
 把对应架构的压缩包传到服务器，然后：
 
 ```bash
-tar xzf opsd-0.1.6-linux-x86_64.tar.gz
+tar xzf opsd-0.1.7-linux-x86_64.tar.gz
 ```
 
 ```bash
-sudo ./opsd-0.1.6-linux-x86_64/install.sh --open-firewall
+sudo ./opsd-0.1.7-linux-x86_64/install.sh --open-firewall
 ```
 
 脚本会安装程序、生成 TLS 证书、提示设置 `admin` 的密码、注册 systemd 服务，最后打印**证书指纹**。
