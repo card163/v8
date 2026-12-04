@@ -408,12 +408,9 @@ pub fn install(spec: &Spec) -> Result<PathBuf> {
             tail.into_iter().rev().collect::<Vec<_>>().join("\n")
         ));
     }
-    let bin = dir.join("bin").join(spec.bin);
-    anyhow::ensure!(
-        bin.is_file(),
-        ops_client::tf!("安装完成但没有找到 {}", spec.bin)
-    );
-    Ok(bin)
+    locate_in(&dir.join("bin"), spec.bin)
+        .or_else(|| locate_in(&dir, spec.bin))
+        .with_context(|| ops_client::tf!("安装完成但没有找到 {}", spec.bin))
 }
 
 #[cfg(test)]
