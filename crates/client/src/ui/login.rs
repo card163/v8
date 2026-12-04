@@ -285,7 +285,7 @@ fn labels(app: &mut App, ui: &mut Ui) {
 }
 
 fn form(app: &mut App, ui: &mut Ui) {
-    let (mut probe, mut connect, mut fill) = (false, false, false);
+    let (mut probe, mut connect) = (false, false);
     let login = &mut app.login;
     let busy = login.busy;
     let trusted = !login.fingerprint.trim().is_empty();
@@ -371,37 +371,19 @@ fn form(app: &mut App, ui: &mut Ui) {
                 }
                 login.focus_password = false;
             }
-            let mut enter = password.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let enter = password.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             ui.add_space(4.0);
-            ui.checkbox(&mut login.remember, tr("记住密码（用总密码加密保存）"));
-            let mut unlock = false;
-            if login.remember && !app.vault.unlocked() {
-                let exists = app.vault.exists();
-                let label = if exists {
-                    tr("总密码")
-                } else {
-                    tr("设置总密码")
-                };
-                let master = widgets::password(ui, label, &mut login.master, false);
-                enter |= master.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                if !exists {
-                    widgets::password(ui, tr("再次输入总密码"), &mut login.master2, false);
-                    widgets::muted(
-                        ui,
-                        tr("总密码只保存在内存中，忘记后无法找回，只能重新输入各服务器密码。"),
-                    );
-                } else if app.vault.has(login.address.trim(), login.username.trim()) {
-                    unlock = widgets::button(ui, tr("解锁并填入已保存的密码"));
-                }
+            if app.vault.unlocked() {
+                ui.checkbox(&mut login.remember, tr("记住密码（用总密码加密保存）"));
+            } else {
+                login.remember = false;
+                ui.add_enabled(
+                    false,
+                    egui::Checkbox::new(&mut false, tr("记住密码（用总密码加密保存）")),
+                );
+                widgets::muted(ui, tr("设置并解锁总密码后才能保存密码。"));
             }
-            let master_ready = !login.remember
-                || app.vault.unlocked()
-                || (!login.master.is_empty() && (app.vault.exists() || !login.master2.is_empty()));
-            let ready =
-                !login.username.trim().is_empty() && !login.password.is_empty() && master_ready;
-            if unlock {
-                fill = true;
-            }
+            let ready = !login.username.trim().is_empty() && !login.password.is_empty();
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 connect = widgets::primary(ui, tr("登录"), ready) || (enter && ready);
@@ -425,9 +407,6 @@ fn form(app: &mut App, ui: &mut Ui) {
         ui.add_space(6.0);
         let color = palette(ui).bad;
         ui.add(egui::Label::new(RichText::new(e).color(color)).wrap());
-    }
-    if fill && app.unlock_vault() {
-        app.fill_saved_password();
     }
     if probe {
         app.probe();
@@ -515,5 +494,127 @@ mod tests {
         frame(vec![pointer(true)], &mut clicked);
         frame(vec![pointer(false)], &mut clicked);
         assert_eq!(clicked, [1], "the click did not reach the second row");
+    }
+}
+
+/// 启动时盖在界面上的总密码蒙层：首次使用引导设置，之后每次启动输入一次
+pub fn vault_gate(app: &mut App, ctx: &egui::Context) {
+    if app.vault.unlocked() || app.gate.skipped {
+        return;
+    }
+    let exists = app.vault.exists();
+    let mut submit = false;
+    let mut skip = false;
+    let mut reset = false;
+    let p = theme::palette_ctx(ctx);
+    let frame = Frame::new()
+        .fill(p.surface)
+        .stroke(Stroke::new(1.0, p.border))
+        .corner_radius(egui::CornerRadius::same(theme::R_DIALOG))
+        .shadow(egui::Shadow {
+            offset: [0, 8],
+            blur: 28,
+            spread: 0,
+            color: Color32::from_black_alpha(70),
+        })
+        .inner_margin(Margin::same(28));
+    let modal = egui::Modal::new(egui::Id::NULL.with("vault_gate"))
+        .frame(frame)
+        .show(ctx, |ui| {
+            ui.set_width(340.0);
+            let gate = &mut app.gate;
+            ui.vertical_centered(|ui| {
+                let title = if exists {
+                    tr("输入总密码")
+                } else {
+                    tr("设置总密码")
+                };
+                ui.label(RichText::new(title).font(theme::bold(20.0)));
+                ui.add_space(6.0);
+                let hint = if exists {
+                    tr("输入总密码以解锁已保存的服务器密码，每次启动只需输入一次。")
+                } else {
+                    tr("总密码用于加密保存各服务器的登录密码。忘记后无法找回，只能重新输入各服务器密码。")
+                };
+                ui.add(egui::Label::new(RichText::new(hint).color(p.muted).size(13.0)).wrap());
+            });
+            ui.add_space(18.0);
+            let first = widgets::password(ui, tr("总密码"), &mut gate.master, false);
+            if gate.focus {
+                first.request_focus();
+                gate.focus = false;
+            }
+            let mut enter = first.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if !exists {
+                ui.add_space(8.0);
+                let again = widgets::password(ui, tr("再次输入总密码"), &mut gate.master2, false);
+                enter |= again.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            }
+            if let Some(e) = &gate.error {
+                ui.add_space(8.0);
+                ui.add(egui::Label::new(RichText::new(e).color(p.bad)).wrap());
+            }
+            if gate.confirm_reset {
+                ui.add_space(8.0);
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(tr("重置会删除已保存的全部服务器密码，且无法恢复。"))
+                            .color(p.bad)
+                            .size(13.0),
+                    )
+                    .wrap(),
+                );
+            }
+            ui.add_space(20.0);
+            let ready = !gate.master.is_empty() && (exists || !gate.master2.is_empty());
+            let label = if exists { tr("解锁") } else { tr("设置") };
+            let main = egui::Button::new(
+                RichText::new(label)
+                    .font(theme::bold(14.0))
+                    .color(p.on_accent),
+            )
+            .fill(p.accent)
+            .stroke(Stroke::NONE);
+            let width = ui.available_width();
+            if ui
+                .add_enabled(ready, main.min_size(egui::vec2(width, 36.0)))
+                .clicked()
+                || (enter && ready)
+            {
+                submit = true;
+            }
+            ui.add_space(8.0);
+            let (text, danger) = if exists {
+                if gate.confirm_reset {
+                    (tr("确认重置"), true)
+                } else {
+                    (tr("忘记密码"), false)
+                }
+            } else {
+                (tr("暂不设置"), false)
+            };
+            let color = if danger { p.bad } else { p.muted };
+            let side = egui::Button::new(RichText::new(text).color(color))
+                .fill(Color32::TRANSPARENT)
+                .stroke(Stroke::NONE);
+            if ui.add(side.min_size(egui::vec2(width, 30.0))).clicked() {
+                if !exists {
+                    skip = true;
+                } else if gate.confirm_reset {
+                    reset = true;
+                } else {
+                    gate.confirm_reset = true;
+                }
+            }
+        });
+    let _ = modal;
+    if submit {
+        app.unlock_vault();
+    }
+    if reset {
+        app.reset_vault();
+    }
+    if skip {
+        app.gate.skipped = true;
     }
 }

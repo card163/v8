@@ -1440,10 +1440,21 @@ pub struct LoginForm {
     pub name: String,
     pub group: String,
     pub color: u8,
-    /// 加密保存密码；总密码只在内存中
+    /// 加密保存密码（需要先在启动蒙层里解锁总密码）
     pub remember: bool,
+}
+
+/// 启动时的总密码蒙层：首次使用时设置，之后每次启动输入一次
+#[derive(Default)]
+pub struct VaultGate {
     pub master: String,
     pub master2: String,
+    pub error: Option<String>,
+    /// 本次启动暂不设置总密码
+    pub skipped: bool,
+    /// 忘记总密码，正在确认重置
+    pub confirm_reset: bool,
+    pub focus: bool,
 }
 
 impl LoginForm {
@@ -1477,6 +1488,7 @@ pub struct App {
     generation: u64,
     pub profiles: Vec<Profile>,
     pub vault: crate::vault::Vault,
+    pub gate: VaultGate,
     /// 登录页服务器列表下方的提示（导入导出结果）：是否成功与文字
     pub list_note: Option<(bool, String)>,
     /// 服务器列表里的头像纹理
@@ -1518,6 +1530,10 @@ impl App {
             generation: 0,
             profiles: profiles::load(),
             vault: crate::vault::Vault::load(),
+            gate: VaultGate {
+                focus: true,
+                ..Default::default()
+            },
             list_note: None,
             profile_icons: HashMap::new(),
             theme,
@@ -1621,34 +1637,53 @@ impl App {
         }
     }
 
-    /// 用表单里的总密码解锁（首次则设置）。失败时把原因写入 `login.error`
+    /// 用蒙层里的总密码解锁（首次则设置）。失败时把原因写入 `gate.error`
     pub fn unlock_vault(&mut self) -> bool {
         if self.vault.unlocked() {
             return true;
         }
-        let master = self.login.master.clone();
+        let master = self.gate.master.clone();
         if master.is_empty() {
-            self.login.error = Some(tr("请输入总密码").into());
+            self.gate.error = Some(tr("请输入总密码").into());
             return false;
         }
         let result = if self.vault.exists() {
             self.vault.unlock(&master)
-        } else if master != self.login.master2 {
+        } else if master != self.gate.master2 {
             Err(anyhow::anyhow!(tr("两次输入的总密码不一致")))
         } else {
             self.vault.create(&master)
         };
         match result {
             Ok(()) => {
-                self.login.master.clear();
-                self.login.master2.clear();
-                self.login.error = None;
+                self.gate.master.clear();
+                self.gate.master2.clear();
+                self.gate.error = None;
+                self.gate.confirm_reset = false;
+                self.login.remember = self
+                    .vault
+                    .has(self.login.address.trim(), self.login.username.trim());
+                self.fill_saved_password();
                 true
             }
             Err(e) => {
-                self.login.error = Some(format!("{e:#}"));
+                self.gate.error = Some(format!("{e:#}"));
                 false
             }
+        }
+    }
+
+    /// 忘记总密码：清除已保存的全部密码，回到首次设置
+    pub fn reset_vault(&mut self) {
+        match self.vault.reset() {
+            Ok(()) => {
+                self.gate = VaultGate {
+                    focus: true,
+                    ..Default::default()
+                };
+                self.login.remember = false;
+            }
+            Err(e) => self.gate.error = Some(format!("{e:#}")),
         }
     }
 
@@ -1743,9 +1778,6 @@ impl App {
     }
 
     pub fn connect(&mut self) {
-        if self.login.remember && !self.unlock_vault() {
-            return;
-        }
         if let Err(e) = self.commit_proxy() {
             self.login.error = Some(e);
             return;
@@ -1792,7 +1824,7 @@ impl App {
             group: self.login.group_name(),
             color: self.login.color,
         };
-        let saved = if self.login.remember {
+        let saved = if self.login.remember && self.vault.unlocked() {
             self.vault
                 .set(&profile.address, &profile.username, &self.login.password)
         } else {
@@ -1879,7 +1911,9 @@ impl eframe::App for App {
             ui::main_screen(self, ui);
         } else {
             ui::login::show(self, ui);
+            ui::login::vault_gate(self, ui.ctx());
         }
+        crate::ime::sync(ui.ctx());
     }
 }
 

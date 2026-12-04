@@ -10,6 +10,7 @@ mod assistant;
 mod avatar;
 mod fonts;
 mod history;
+mod ime;
 mod mcp;
 mod panes;
 mod profiles;

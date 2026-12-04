@@ -1190,3 +1190,13 @@ agent 名称（可选）	agent 名稱（選填）	Agent name (optional)	agent �
 删除这段会话	刪除這段對話	Delete this conversation	この会話を削除	이 대화 삭제
 无法保存会话记录	無法儲存對話記錄	Could not save the conversation	会話を保存できません	대화를 저장할 수 없습니다
 无法读取这段会话记录	無法讀取這段對話記錄	Could not read this conversation	この会話を読み込めません	이 대화를 읽을 수 없습니다
+输入总密码	輸入總密碼	Enter master password	マスターパスワードを入力	마스터 비밀번호 입력
+设置并解锁总密码后才能保存密码。	設定並解鎖總密碼後才能儲存密碼。	Set and unlock the master password to save passwords.	マスターパスワードを設定して解除すると、パスワードを保存できます。	마스터 비밀번호를 설정하고 잠금 해제해야 비밀번호를 저장할 수 있습니다.
+输入总密码以解锁已保存的服务器密码，每次启动只需输入一次。	輸入總密碼以解鎖已儲存的伺服器密碼，每次啟動只需輸入一次。	Enter the master password to unlock saved server passwords. You only need to do this once per launch.	マスターパスワードを入力して保存済みのサーバーパスワードを解除します。起動ごとに一度だけ入力します。	마스터 비밀번호를 입력하면 저장된 서버 비밀번호가 잠금 해제됩니다. 실행할 때마다 한 번만 입력하면 됩니다.
+总密码用于加密保存各服务器的登录密码。忘记后无法找回，只能重新输入各服务器密码。	總密碼用於加密儲存各伺服器的登入密碼。忘記後無法找回，只能重新輸入各伺服器密碼。	The master password encrypts the saved server passwords. If you forget it, it cannot be recovered and you will need to re-enter each server password.	マスターパスワードは保存するサーバーのパスワードの暗号化に使われます。忘れると復元できず、各サーバーのパスワードを再入力する必要があります。	마스터 비밀번호는 저장된 서버 비밀번호를 암호화하는 데 사용됩니다. 잊어버리면 복구할 수 없으며 각 서버 비밀번호를 다시 입력해야 합니다.
+重置会删除已保存的全部服务器密码，且无法恢复。	重置會刪除已儲存的全部伺服器密碼，且無法復原。	Resetting deletes all saved server passwords and cannot be undone.	リセットすると保存済みのサーバーパスワードがすべて削除され、元に戻せません。	초기화하면 저장된 모든 서버 비밀번호가 삭제되며 복구할 수 없습니다.
+解锁	解鎖	Unlock	ロック解除	잠금 해제
+设置	設定	Set	設定	설정
+确认重置	確認重置	Confirm reset	リセットを確認	초기화 확인
+忘记密码	忘記密碼	Forgot password	パスワードを忘れた	비밀번호 분실
+暂不设置	暫不設定	Not now	今はしない	나중에

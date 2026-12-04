@@ -1,5 +1,5 @@
 //! 加密保存登录密码：总密码经 Argon2id 派生密钥，用 ChaCha20-Poly1305 加密每条密码。
-//! 总密码与密钥只留在内存里，不写入磁盘。
+//! 磁盘上只有盐、校验串与密文，总密码与密钥只留在内存里；每次启动输入一次总密码解锁。
 
 use anyhow::{anyhow, bail, Context, Result};
 use argon2::Argon2;
@@ -137,6 +137,18 @@ impl Vault {
             }
             _ => bail!("{}", tr("总密码不正确")),
         }
+    }
+
+    /// 忘记总密码：删除全部已保存的密码，回到未设置状态
+    pub fn reset(&mut self) -> Result<()> {
+        match std::fs::remove_file(Self::path()?) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+        self.file = File::default();
+        self.key = None;
+        Ok(())
     }
 
     pub fn get(&self, address: &str, username: &str) -> Option<String> {

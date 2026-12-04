@@ -108,6 +108,14 @@ pub fn palette(ui: &Ui) -> &'static Palette {
     }
 }
 
+pub fn palette_ctx(ctx: &eframe::egui::Context) -> &'static Palette {
+    if ctx.theme() == eframe::egui::Theme::Dark {
+        &DARK
+    } else {
+        &LIGHT
+    }
+}
+
 pub fn bold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(BOLD.into()))
 }

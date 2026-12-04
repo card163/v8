@@ -598,12 +598,16 @@ pub fn field(ui: &mut Ui, label: &str, value: &mut String, hint: &str) -> Respon
 
 pub fn password(ui: &mut Ui, label: &str, value: &mut String, reveal: bool) -> Response {
     ui.label(label);
-    ui.add(
+    let response = ui.add(
         egui::TextEdit::singleline(value)
             .password(!reveal)
             .margin(Margin::symmetric(8, 6))
             .desired_width(f32::INFINITY),
-    )
+    );
+    if response.has_focus() {
+        crate::ime::password_focused(ui.ctx());
+    }
+    response
 }
 
 pub fn area(ui: &mut Ui, label: &str, value: &mut String, hint: &str, rows: usize) {
