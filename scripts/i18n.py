@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TABLE = ROOT / "crates/client/src/i18n/strings.tsv"
 HAN = re.compile(r"[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]")
 # 不显示在界面上的内容：服务端消息匹配、标准错误输出
-IGNORE = {"未能启动", "仍未通过", "无法保存历史通知: {e}"}
+IGNORE = {"标题：", "未能启动", "仍未通过", "无法保存历史通知: {e}"}
 
 
 def literals(source):
