@@ -1354,3 +1354,104 @@ V8 端口 7810	V8 連接埠 7810	V8 port 7810	V8 ポート 7810	V8 포트 7810
 {} × {} 像素	{} × {} 像素	{} × {} px	{} × {} ピクセル	{} × {} 픽셀
 适应窗口	適應視窗	Fit to window	ウィンドウに合わせる	창에 맞춤
 原始大小	原始大小	Actual size	原寸	원본 크기
+regionId 不合法	regionId 不合法	Invalid regionId	regionId が不正です	regionId가 올바르지 않습니다
+网络请求失败: {e}	網路請求失敗: {e}	Network request failed: {e}	ネットワークリクエストに失敗しました: {e}	네트워크 요청 실패: {e}
+响应解析失败: {e}	回應解析失敗: {e}	Failed to parse the response: {e}	レスポンスの解析に失敗しました: {e}	응답 파싱 실패: {e}
+未知错误	未知錯誤	Unknown error	不明なエラー	알 수 없는 오류
+响应读取失败: {e}	回應讀取失敗: {e}	Failed to read the response: {e}	レスポンスの読み取りに失敗しました: {e}	응답 읽기 실패: {e}
+请求失败: {}	請求失敗: {}	Request failed: {}	リクエストに失敗しました: {}	요청 실패: {}
+响应解析失败	回應解析失敗	Failed to parse the response	レスポンスの解析に失敗しました	응답 파싱 실패
+美国东部（弗吉尼亚北部）	美國東部（維吉尼亞北部）	US East (N. Virginia)	米国東部（バージニア北部）	미국 동부(버지니아 북부)
+美国东部（俄亥俄）	美國東部（俄亥俄）	US East (Ohio)	米国東部（オハイオ）	미국 동부(오하이오)
+美国西部（加利福尼亚北部）	美國西部（加利福尼亞北部）	US West (N. California)	米国西部（北カリフォルニア）	미국 서부(캘리포니아 북부)
+美国西部（俄勒冈）	美國西部（奧勒岡）	US West (Oregon)	米国西部（オレゴン）	미국 서부(오리건)
+亚太（香港）	亞太（香港）	Asia Pacific (Hong Kong)	アジアパシフィック（香港）	아시아 태평양(홍콩)
+亚太（孟买）	亞太（孟買）	Asia Pacific (Mumbai)	アジアパシフィック（ムンバイ）	아시아 태평양(뭄바이)
+亚太（东京）	亞太（東京）	Asia Pacific (Tokyo)	アジアパシフィック（東京）	아시아 태평양(도쿄)
+亚太（首尔）	亞太（首爾）	Asia Pacific (Seoul)	アジアパシフィック（ソウル）	아시아 태평양(서울)
+亚太（大阪）	亞太（大阪）	Asia Pacific (Osaka)	アジアパシフィック（大阪）	아시아 태평양(오사카)
+亚太（新加坡）	亞太（新加坡）	Asia Pacific (Singapore)	アジアパシフィック（シンガポール）	아시아 태평양(싱가포르)
+亚太（悉尼）	亞太（雪梨）	Asia Pacific (Sydney)	アジアパシフィック（シドニー）	아시아 태평양(시드니)
+亚太（雅加达）	亞太（雅加達）	Asia Pacific (Jakarta)	アジアパシフィック（ジャカルタ）	아시아 태평양(자카르타)
+加拿大（中部）	加拿大（中部）	Canada (Central)	カナダ（中部）	캐나다(중부)
+欧洲（法兰克福）	歐洲（法蘭克福）	Europe (Frankfurt)	欧州（フランクフルト）	유럽(프랑크푸르트)
+欧洲（爱尔兰）	歐洲（愛爾蘭）	Europe (Ireland)	欧州（アイルランド）	유럽(아일랜드)
+欧洲（伦敦）	歐洲（倫敦）	Europe (London)	欧州（ロンドン）	유럽(런던)
+欧洲（巴黎）	歐洲（巴黎）	Europe (Paris)	欧州（パリ）	유럽(파리)
+欧洲（斯德哥尔摩）	歐洲（斯德哥爾摩）	Europe (Stockholm)	欧州（ストックホルム）	유럽(스톡홀름)
+欧洲（米兰）	歐洲（米蘭）	Europe (Milan)	欧州（ミラノ）	유럽(밀라노)
+中东（巴林）	中東（巴林）	Middle East (Bahrain)	中東（バーレーン）	중동(바레인)
+南美洲（圣保罗）	南美洲（聖保羅）	South America (São Paulo)	南米（サンパウロ）	남아메리카(상파울루)
+非洲（开普敦）	非洲（開普敦）	Africa (Cape Town)	アフリカ（ケープタウン）	아프리카(케이프타운)
+{}（{id}）	{}（{id}）	{} ({id})	{}（{id}）	{}({id})
+前缀列表:{pl}	前綴列表:{pl}	Prefix list: {pl}	プレフィックスリスト:{pl}	접두사 목록:{pl}
+安全组:{sg}	安全群組:{sg}	Security group: {sg}	セキュリティグループ:{sg}	보안 그룹:{sg}
+安全组不存在	安全群組不存在	The security group does not exist	セキュリティグループが存在しません	보안 그룹이 없습니다
+未找到匹配的规则，可能已被删除	未找到相符的規則，可能已被刪除	No matching rule found; it may have been deleted	一致するルールが見つかりません。削除された可能性があります	일치하는 규칙을 찾을 수 없습니다. 이미 삭제되었을 수 있습니다
+该账号在 {region} 区域没有项目（区域未开通，或缺少 iam:projects:list 权限）	該帳號在 {region} 區域沒有專案（區域未開通，或缺少 iam:projects:list 權限）	This account has no project in region {region} (the region is not enabled, or iam:projects:list permission is missing)	このアカウントには {region} リージョンのプロジェクトがありません（リージョン未開通、または iam:projects:list 権限がありません）	이 계정에는 {region} 리전에 프로젝트가 없습니다(리전이 활성화되지 않았거나 iam:projects:list 권한이 없음)
+中国-香港	中國-香港	China-Hong Kong	中国-香港	중국-홍콩
+亚太-曼谷	亞太-曼谷	Asia Pacific-Bangkok	アジアパシフィック-バンコク	아시아 태평양-방콕
+亚太-新加坡	亞太-新加坡	Asia Pacific-Singapore	アジアパシフィック-シンガポール	아시아 태평양-싱가포르
+亚太-雅加达	亞太-雅加達	Asia Pacific-Jakarta	アジアパシフィック-ジャカルタ	아시아 태평양-자카르타
+非洲-约翰内斯堡	非洲-約翰尼斯堡	Africa-Johannesburg	アフリカ-ヨハネスブルグ	아프리카-요하네스버그
+拉美-圣地亚哥	拉美-聖地牙哥	Latin America-Santiago	中南米-サンティアゴ	중남미-산티아고
+拉美-圣保罗一	拉美-聖保羅一	Latin America-São Paulo 1	中南米-サンパウロ1	중남미-상파울루 1
+拉美-墨西哥城一	拉美-墨西哥城一	Latin America-Mexico City 1	中南米-メキシコシティ1	중남미-멕시코시티 1
+拉美-墨西哥城二	拉美-墨西哥城二	Latin America-Mexico City 2	中南米-メキシコシティ2	중남미-멕시코시티 2
+土耳其-伊斯坦布尔	土耳其-伊斯坦堡	Türkiye-Istanbul	トルコ-イスタンブール	튀르키예-이스탄불
+中东-利雅得	中東-利雅得	Middle East-Riyadh	中東-リヤド	중동-리야드
+中东-阿布扎比	中東-阿布達比	Middle East-Abu Dhabi	中東-アブダビ	중동-아부다비
+华北-北京四	華北-北京四	CN North-Beijing4	華北-北京4	중국 북부-베이징 4
+华北-北京一	華北-北京一	CN North-Beijing1	華北-北京1	중국 북부-베이징 1
+华北-乌兰察布一	華北-烏蘭察布一	CN North-Ulanqab1	華北-ウランチャブ1	중국 북부-울란차부 1
+华东-上海一	華東-上海一	CN East-Shanghai1	華東-上海1	중국 동부-상하이 1
+华东-上海二	華東-上海二	CN East-Shanghai2	華東-上海2	중국 동부-상하이 2
+华东-青岛	華東-青島	CN East-Qingdao	華東-青島	중국 동부-칭다오
+华南-广州	華南-廣州	CN South-Guangzhou	華南-広州	중국 남부-광저우
+华南-深圳	華南-深圳	CN South-Shenzhen	華南-深圳	중국 남부-선전
+西南-贵阳一	西南-貴陽一	CN Southwest-Guiyang1	西南-貴陽1	중국 남서부-구이양 1
+{name}（{id}）	{name}（{id}）	{name} ({id})	{name}（{id}）	{name}({id})
+安全组:{x}	安全群組:{x}	Security group: {x}	セキュリティグループ:{x}	보안 그룹:{x}
+地址组:{x}	位址群組:{x}	Address group: {x}	アドレスグループ:{x}	주소 그룹:{x}
+没有查到该实例的网卡，无法修改安全组	沒有查到該執行個體的網卡，無法修改安全群組	No network interface found for this instance; cannot change the security group	このインスタンスのネットワークインターフェースが見つからないため、セキュリティグループを変更できません	이 인스턴스의 네트워크 인터페이스를 찾을 수 없어 보안 그룹을 변경할 수 없습니다
+没有查到该实例的网卡	沒有查到該執行個體的網卡	No network interface found for this instance	このインスタンスのネットワークインターフェースが見つかりません	이 인스턴스의 네트워크 인터페이스를 찾을 수 없습니다
+{name}：{e:#}	{name}：{e:#}	{name}: {e:#}	{name}：{e:#}	{name}: {e:#}
+；	；	; 	；	; 
+阿里云（国内站）	阿里雲（國內站）	Alibaba Cloud (China site)	Alibaba Cloud（中国サイト）	알리바바 클라우드(중국 사이트)
+阿里云（国际站）	阿里雲（國際站）	Alibaba Cloud (International)	Alibaba Cloud（国際サイト）	알리바바 클라우드(국제 사이트)
+腾讯云（国内站）	騰訊雲（國內站）	Tencent Cloud (China site)	Tencent Cloud（中国サイト）	텐센트 클라우드(중국 사이트)
+腾讯云（国际站）	騰訊雲（國際站）	Tencent Cloud (International)	Tencent Cloud（国際サイト）	텐센트 클라우드(국제 사이트)
+华为云（国内站）	華為雲（國內站）	Huawei Cloud (China site)	Huawei Cloud（中国サイト）	화웨이 클라우드(중국 사이트)
+华为云（国际站）	華為雲（國際站）	Huawei Cloud (International)	Huawei Cloud（国際サイト）	화웨이 클라우드(국제 사이트)
+Access Key（AK）	Access Key（AK）	Access Key (AK)	Access Key（AK）	Access Key(AK)
+Secret Key（SK）	Secret Key（SK）	Secret Key (SK)	Secret Key（SK）	Secret Key(SK)
+HMAC 可接受任意长度密钥	HMAC 可接受任意長度金鑰	HMAC accepts keys of any length	HMAC は任意の長さのキーを受け付けます	HMAC는 임의 길이의 키를 허용합니다
+该实例有多块网卡，安全组需按网卡分别设置，请到云控制台修改	該執行個體有多張網卡，安全群組需按網卡分別設定，請到雲控制台修改	This instance has multiple network interfaces; security groups are set per interface, so change them in the cloud console	このインスタンスには複数のネットワークインターフェースがあり、セキュリティグループはインターフェースごとの設定です。クラウドコンソールで変更してください	이 인스턴스에는 네트워크 인터페이스가 여러 개 있어 보안 그룹을 인터페이스별로 설정해야 합니다. 클라우드 콘솔에서 변경하세요
+云主机至少需要绑定一个安全组	雲主機至少需要綁定一個安全群組	A cloud host needs at least one security group	クラウドホストには少なくとも 1 つのセキュリティグループが必要です	클라우드 호스트에는 보안 그룹이 하나 이상 필요합니다
+协议不合法	協定不合法	Invalid protocol	プロトコルが不正です	프로토콜이 올바르지 않습니다
+端口范围格式应为 80/80 或 1/65535	連接埠範圍格式應為 80/80 或 1/65535	The port range must look like 80/80 or 1/65535	ポート範囲は 80/80 や 1/65535 の形式にしてください	포트 범위는 80/80 또는 1/65535 형식이어야 합니다
+该协议端口范围必须为 -1/-1	該協定連接埠範圍必須為 -1/-1	The port range for this protocol must be -1/-1	このプロトコルのポート範囲は -1/-1 にしてください	이 프로토콜의 포트 범위는 -1/-1이어야 합니다
+授权对象 CIDR 不合法	授權對象 CIDR 不合法	Invalid authorized-object CIDR	許可対象の CIDR が不正です	허용 대상 CIDR이 올바르지 않습니다
+{} 的安全组只支持放行规则，不支持拒绝规则	{} 的安全群組只支援放行規則，不支援拒絕規則	{} security groups only support allow rules, not deny rules	{} のセキュリティグループは許可ルールのみ対応し、拒否ルールは使えません	{}의 보안 그룹은 허용 규칙만 지원하며 거부 규칙은 지원하지 않습니다
+响应格式异常	回應格式異常	Unexpected response format	レスポンス形式が不正です	응답 형식이 올바르지 않습니다
+华南地区（广州）	華南地區（廣州）	South China (Guangzhou)	華南（広州）	중국 남부(광저우)
+华东地区（上海）	華東地區（上海）	East China (Shanghai)	華東（上海）	중국 동부(상하이)
+华东地区（南京）	華東地區（南京）	East China (Nanjing)	華東（南京）	중국 동부(난징)
+华北地区（北京）	華北地區（北京）	North China (Beijing)	華北（北京）	중국 북부(베이징)
+西南地区（成都）	西南地區（成都）	Southwest China (Chengdu)	西南（成都）	중국 남서부(청두)
+西南地区（重庆）	西南地區（重慶）	Southwest China (Chongqing)	西南（重慶）	중국 남서부(충칭)
+港澳台地区（中国香港）	港澳台地區（中國香港）	Hong Kong, Macao & Taiwan (Hong Kong, China)	香港・マカオ・台湾（中国香港）	홍콩·마카오·대만(중국 홍콩)
+亚太东南（新加坡）	亞太東南（新加坡）	Southeast Asia (Singapore)	東南アジア（シンガポール）	동남아시아(싱가포르)
+亚太东南（曼谷）	亞太東南（曼谷）	Southeast Asia (Bangkok)	東南アジア（バンコク）	동남아시아(방콕)
+亚太东南（雅加达）	亞太東南（雅加達）	Southeast Asia (Jakarta)	東南アジア（ジャカルタ）	동남아시아(자카르타)
+亚太东北（首尔）	亞太東北（首爾）	Northeast Asia (Seoul)	東北アジア（ソウル）	동북아시아(서울)
+亚太东北（东京）	亞太東北（東京）	Northeast Asia (Tokyo)	東北アジア（東京）	동북아시아(도쿄)
+美国西部（硅谷）	美國西部（矽谷）	US West (Silicon Valley)	米国西部（シリコンバレー）	미국 서부(실리콘밸리)
+美国东部（弗吉尼亚）	美國東部（維吉尼亞）	US East (Virginia)	米国東部（バージニア）	미국 동부(버지니아)
+北美地区（多伦多）	北美地區（多倫多）	North America (Toronto)	北米（トロント）	북미(토론토)
+欧洲地区（法兰克福）	歐洲地區（法蘭克福）	Europe (Frankfurt)	欧州（フランクフルト）	유럽(프랑크푸르트)
+南美地区（圣保罗）	南美地區（聖保羅）	South America (São Paulo)	南米（サンパウロ）	남아메리카(상파울루)
+模板:{x}	範本:{x}	Template: {x}	テンプレート:{x}	템플릿:{x}
+阿里云 OSS	阿里雲 OSS	Alibaba Cloud OSS	Alibaba Cloud OSS	알리바바 클라우드 OSS
+腾讯云 COS	騰訊雲 COS	Tencent Cloud COS	Tencent Cloud COS	텐센트 클라우드 COS
+华为云 OBS	華為雲 OBS	Huawei Cloud OBS	Huawei Cloud OBS	화웨이 클라우드 OBS
