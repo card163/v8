@@ -19,6 +19,7 @@ mod proxy;
 mod settings;
 mod sites;
 mod software;
+mod storage;
 pub use agent::*;
 pub use cron::*;
 pub use files::*;
@@ -27,6 +28,7 @@ pub use proxy::*;
 pub use settings::*;
 pub use sites::*;
 pub use software::*;
+pub use storage::*;
 
 pub const PROTOCOL_VERSION: u32 = 2;
 pub const DEFAULT_PORT: u16 = 7810;
@@ -460,6 +462,30 @@ pub enum Request {
         lines: u32,
     },
 
+    // 对象存储挂载
+    StorageList,
+    /// 新建（`id` 为空）或修改一个存储配置
+    StorageSave(Box<StorageSpec>),
+    StorageDelete {
+        id: String,
+    },
+    /// 用保存的凭证列一下桶，验证配置可用
+    StorageTest {
+        id: String,
+    },
+    StorageMount {
+        id: String,
+    },
+    StorageUnmount {
+        id: String,
+    },
+    /// 安装 rclone 与 FUSE
+    StorageInstall,
+    /// 把已挂载的存储设为数据库备份目录
+    StorageUseAsBackup {
+        id: String,
+    },
+
     // AI 助手：以 root 在服务器上执行命令、读写文本文件
     ExecRun {
         command: String,
@@ -507,6 +533,8 @@ impl Request {
                 | CronEntries
                 | SoftwareList
                 | SettingsGet
+                | StorageList
+                | StorageTest { .. }
                 | FileList { .. }
                 | FileSearch { .. }
                 | FileRead { .. }
@@ -654,4 +682,5 @@ pub enum Response {
     TaskQueue(Vec<SoftwareTask>),
     Exec(ExecResult),
     CronEntries(Vec<CronEntry>),
+    Storage(StorageStatus),
 }

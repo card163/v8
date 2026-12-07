@@ -19,7 +19,7 @@ const ICON: f32 = 26.0;
 /// macOS 隐藏标题栏后，窗口按钮悬浮在导航栏上方
 pub(super) const TOP: i8 = if cfg!(target_os = "macos") { 40 } else { 16 };
 
-pub const PAGES: [(Page, &str, Key, Icon); 9] = [
+pub const PAGES: [(Page, &str, Key, Icon); 10] = [
     (Page::Overview, "概览", Key::Num1, Icon::Overview),
     (Page::Web, "Web 服务", Key::Num2, Icon::Web),
     (Page::Database, "数据库", Key::Num3, Icon::Database),
@@ -29,6 +29,7 @@ pub const PAGES: [(Page, &str, Key, Icon); 9] = [
     (Page::Software, "软件管理", Key::Num7, Icon::Software),
     (Page::Files, "文件", Key::Num8, Icon::Folder),
     (Page::Assistant, "AI 助手", Key::Num9, Icon::Sparkle),
+    (Page::Cloud, "云安全组", Key::Num0, Icon::Cloud),
 ];
 
 #[derive(Clone, Copy)]
@@ -138,7 +139,7 @@ fn item(ui: &mut Ui, icon: Icon, label: &str, hint: &str, selected: bool, mark: 
     let hole = if hovered { p.rail_hover } else { p.rail };
     let area = Rect::from_center_size(rect.center(), Vec2::splat(ICON));
     // 铃铛与菜单只有线条样式
-    let filled = selected && !matches!(icon, Icon::Bell | Icon::Menu | Icon::Sparkle);
+    let filled = selected && !matches!(icon, Icon::Bell | Icon::Menu | Icon::Sparkle | Icon::Cloud);
     icons::paint(ui.painter(), area, icon, color, hole, filled);
     badge(ui, rect, mark);
     response.on_hover_text(hint)
@@ -209,7 +210,8 @@ pub enum Choice {
     Logout,
 }
 
-pub fn show(s: &mut Session, ui: &mut Ui) -> Option<Choice> {
+/// `cloud_alert`：云安全组的 IP 守护发现有安全组未放行本机公网 IP
+pub fn show(s: &mut Session, ui: &mut Ui, cloud_alert: bool) -> Option<Choice> {
     let p = palette(ui);
     let mut choice = None;
     egui::Panel::left("rail")
@@ -245,7 +247,7 @@ pub fn show(s: &mut Session, ui: &mut Ui) -> Option<Choice> {
                 };
                 for (index, (page, title, _, icon)) in PAGES.into_iter().enumerate() {
                     let title = tr(title);
-                    let mut hint = tf!("{}（{}+{}）", title, key, index + 1);
+                    let mut hint = tf!("{}（{}+{}）", title, key, (index + 1) % 10);
                     let mut mark = Badge::None;
                     if let Some((state, attention)) = service_state(s, page) {
                         hint.push_str(&format!("\n{state}"));
@@ -256,6 +258,10 @@ pub fn show(s: &mut Session, ui: &mut Ui) -> Option<Choice> {
                     if page == Page::Certs && expiring > 0 {
                         hint.push_str(&tf!("\n{} 张证书即将到期", expiring));
                         mark = Badge::Count(expiring);
+                    }
+                    if page == Page::Cloud && cloud_alert {
+                        hint.push_str(tr("\n公网 IP 未放行 22 端口"));
+                        mark = Badge::Dot;
                     }
                     if page == Page::Cron && failing > 0 {
                         hint.push_str(&tf!("\n{} 个任务最近一次执行失败", failing));

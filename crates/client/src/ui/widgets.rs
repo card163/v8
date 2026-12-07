@@ -119,6 +119,10 @@ pub fn header(ui: &mut Ui, title: &str, actions: impl FnOnce(&mut Ui)) {
 
 /// 内容卡片
 pub fn card<R>(ui: &mut Ui, content: impl FnOnce(&mut Ui) -> R) -> R {
+    card_response(ui, content).inner
+}
+
+pub fn card_response<R>(ui: &mut Ui, content: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<R> {
     let p = palette(ui);
     Frame::new()
         .fill(p.surface)
@@ -129,7 +133,6 @@ pub fn card<R>(ui: &mut Ui, content: impl FnOnce(&mut Ui) -> R) -> R {
             ui.set_width(ui.available_width());
             content(ui)
         })
-        .inner
 }
 
 pub struct Segment<'a, T> {
@@ -465,13 +468,12 @@ pub fn matches<S: AsRef<str>>(filter: &str, cells: &[S]) -> bool {
 
 /// 单元格文字：过长时截断，悬停查看全文
 pub fn cell(ui: &mut Ui, text: &str) {
-    ui.add(egui::Label::new(text).truncate())
-        .on_hover_text(text);
+    // 被截断的文字，egui 会自动在悬停时显示全文
+    ui.add(egui::Label::new(text).truncate());
 }
 
 pub fn cell_mono(ui: &mut Ui, text: &str) {
-    ui.add(egui::Label::new(RichText::new(text).monospace()).truncate())
-        .on_hover_text(text);
+    ui.add(egui::Label::new(RichText::new(text).monospace()).truncate());
 }
 
 /// 数据表。最后一列通常是操作列。
@@ -515,6 +517,17 @@ pub fn table_with(
 ) {
     let p = palette(ui);
     const GAP: f32 = 14.0;
+    let selected_key = egui::Id::NULL.with(("table_selected", id));
+    let hot_key = egui::Id::NULL.with(("table_hot_row", id));
+    // 调用方用 `table_selected` 指定过选中行（含“无选中”）时以它为准
+    let explicit: Option<Option<usize>> = ui.data_mut(|d| d.get_temp(selected_key));
+    let selected: Option<usize> = explicit.flatten();
+    // 最近点击过的行：没有调用方指定选中行时保持高亮。行数变了（数据刷新、换了目录）就失效。
+    let clicked_key = egui::Id::NULL.with(("table_clicked", id));
+    let clicked: Option<usize> = ui
+        .data_mut(|d| d.get_temp::<(usize, usize)>(clicked_key))
+        .filter(|(_, count)| *count == rows && explicit.is_none())
+        .map(|(row, _)| row);
     Frame::new()
         .fill(p.surface)
         .stroke(Stroke::new(1.0, p.border))
@@ -527,6 +540,7 @@ pub fn table_with(
         })
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing = Vec2::new(GAP, 0.0);
+            let table_x = ui.max_rect().x_range();
             let mut builder = TableBuilder::new(ui)
                 .id_salt(id)
                 .sense(Sense::hover())
@@ -561,6 +575,36 @@ pub fn table_with(
                         for c in 0..columns.len() {
                             row.col(|ui| {
                                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 4.0);
+                                // 鼠标经过的行：改变底色，并显示操作按钮
+                                let cell_rect = ui.max_rect();
+                                let over = ui.input(|x| x.pointer.hover_pos()).is_some_and(|pos| {
+                                    pos.y >= cell_rect.top()
+                                        && pos.y < cell_rect.bottom()
+                                        && table_x.contains(pos.x)
+                                        && ui.clip_rect().y_range().contains(pos.y)
+                                        && ui.ctx().layer_id_at(pos) == Some(ui.layer_id())
+                                });
+                                if over {
+                                    ui.data_mut(|d| d.insert_temp(hot_key, i));
+                                    if ui.input(|x| x.pointer.primary_clicked()) {
+                                        ui.data_mut(|d| d.insert_temp(clicked_key, (i, rows)));
+                                        ui.ctx().request_repaint();
+                                    }
+                                }
+                                // 正在展开菜单时，菜单所属的行保持高亮
+                                let sticky = egui::Popup::is_any_open(ui.ctx())
+                                    && ui.data_mut(|d| d.get_temp::<usize>(hot_key)) == Some(i);
+                                let hot = over || sticky;
+                                ui.data_mut(|d| d.insert_temp(ROW_HOT, hot));
+                                let shade = if selected.or(clicked) == Some(i) {
+                                    Some(p.tint)
+                                } else {
+                                    hot.then_some(p.sunken)
+                                };
+                                if let Some(color) = shade {
+                                    let area = cell_rect.expand2(Vec2::new(GAP / 2.0 + 0.5, 0.0));
+                                    across_gaps(ui).rect_filled(area, CornerRadius::ZERO, color);
+                                }
                                 if i + 1 < rows {
                                     let area =
                                         ui.max_rect().expand2(Vec2::new(GAP / 2.0 + 0.5, 0.0));
@@ -576,6 +620,18 @@ pub fn table_with(
                     });
                 });
         });
+}
+
+const ROW_HOT: egui::Id = egui::Id::NULL;
+
+/// 标出下一次绘制的表格里被选中的行（整行改变底色）
+pub fn table_selected(ui: &Ui, id: &str, row: Option<usize>) {
+    ui.data_mut(|d| d.insert_temp(egui::Id::NULL.with(("table_selected", id)), row));
+}
+
+/// 当前单元格所在的行是否被鼠标经过。操作按钮只在这时显示；表格之外总是 `true`。
+pub fn row_hot(ui: &Ui) -> bool {
+    ui.data_mut(|d| d.get_temp::<bool>(ROW_HOT)).unwrap_or(true)
 }
 
 /// 裁剪范围向左右放宽的画笔，用于铺满单元格之间的间隙

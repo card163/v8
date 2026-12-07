@@ -189,6 +189,9 @@ fn actions(s: &mut Session, ui: &mut Ui, c: &CertInfo) {
             ui.spinner();
             return;
         }
+        if !widgets::row_hot(ui) {
+            return;
+        }
         if !matches!(
             c.source,
             CertSource::Caddy | CertSource::Panel | CertSource::Site

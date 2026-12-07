@@ -1,7 +1,7 @@
 //! 右侧面板中的标签页：表单、日志、输出与历史通知可同时打开多个。
 
 use crate::app::{LogView, Output, TaskPanel};
-use crate::ui::files::FileEditor;
+use crate::ui::files::{FileEditor, ImageView};
 use crate::ui::sites::SiteEditor;
 use crate::ui::Modal;
 use ops_client::i18n::tr;
@@ -17,8 +17,12 @@ pub enum Content {
     Site(Box<SiteEditor>),
     /// 文本文件编辑
     File(Box<FileEditor>),
+    /// 图片预览
+    Image(Box<ImageView>),
     Trash,
     Transfers,
+    /// 对象存储挂载
+    Storage,
 }
 
 pub struct Pane {
@@ -42,8 +46,10 @@ impl Pane {
             Content::Tasks(_) => tr("任务队列").into(),
             Content::Site(editor) => editor.title(),
             Content::File(editor) => editor.title(),
+            Content::Image(view) => view.title(),
             Content::Trash => tr("回收站").into(),
             Content::Transfers => tr("传输列表").into(),
+            Content::Storage => tr("对象存储").into(),
         }
     }
 
@@ -133,6 +139,13 @@ impl Dock {
     pub fn file_mut(&mut self, path: &str) -> Option<&mut FileEditor> {
         self.panes.iter_mut().find_map(|p| match &mut p.content {
             Content::File(v) if v.path == path => Some(v.as_mut()),
+            _ => None,
+        })
+    }
+
+    pub fn image_mut(&mut self, path: &str) -> Option<&mut ImageView> {
+        self.panes.iter_mut().find_map(|p| match &mut p.content {
+            Content::Image(v) if v.path == path => Some(v.as_mut()),
             _ => None,
         })
     }

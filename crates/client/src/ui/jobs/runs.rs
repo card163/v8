@@ -222,6 +222,9 @@ fn actions(s: &mut Session, ui: &mut Ui, run: &Run) {
             ui.spinner();
             return;
         }
+        if !widgets::row_hot(ui) {
+            return;
+        }
         if !run.status.finished() && widgets::button(ui, tr("终止")) {
             s.confirm = Some(kill_confirm(run, target));
         }

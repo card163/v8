@@ -29,6 +29,8 @@ pub enum Icon {
     Globe,
     /// AI 助手
     Sparkle,
+    /// 云安全组
+    Cloud,
 }
 
 const WIDTH: f32 = 1.7;
@@ -408,6 +410,13 @@ pub fn paint(
             let mut meridian = arc(12.0, 12.0, 4.0, 9.0, 0.0, TAU);
             meridian.push(meridian[0]);
             c.line(&meridian);
+        }
+        Icon::Cloud => {
+            let mut outline = arc(6.5, 14.0, 4.0, 4.0, PI / 2.0, PI * 1.5);
+            outline.extend(arc(12.0, 10.0, 5.5, 5.5, PI, TAU));
+            outline.extend(arc(17.5, 14.0, 4.0, 4.0, PI * 1.5, PI * 2.5));
+            outline.push(outline[0]);
+            c.line(&outline);
         }
         Icon::Sparkle => {
             c.line(&[

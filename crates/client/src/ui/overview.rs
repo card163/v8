@@ -341,7 +341,7 @@ fn services(s: &mut Session, ui: &mut Ui, info: &SystemInfo) {
                 2 => widgets::cell(ui, &format::short_version(&st.version)),
                 3 => super::boot_toggle(s, ui, st),
                 _ => {
-                    if st.installed {
+                    if st.installed && widgets::row_hot(ui) {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             super::service_actions(s, ui, st);
                         });

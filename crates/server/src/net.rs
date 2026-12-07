@@ -87,6 +87,9 @@ pub async fn serve_on(listener: TcpListener, cfg: Config) -> Result<()> {
     app.ctx.prepare()?;
     app.ctx.start_jobs(cfg.job_retention_days)?;
     app.ctx.start_software()?;
+    // 重新拉起应该处于挂载状态的对象存储，不阻塞启动
+    let paths = cfg.paths.clone();
+    tokio::spawn(async move { crate::modules::storage::restore(&paths).await });
 
     let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     let counts = Arc::new(Mutex::new(HashMap::new()));
@@ -149,6 +152,7 @@ async fn handle(
         ops_proto::FEATURE_BACKUP_JOB.into(),
         ops_proto::FEATURE_FILES.into(),
         ops_proto::FEATURE_SETTINGS.into(),
+        ops_proto::FEATURE_STORAGE.into(),
     ];
     if app.allow_exec {
         features.push(ops_proto::FEATURE_EXEC.into());

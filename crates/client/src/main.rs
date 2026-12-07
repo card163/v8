@@ -8,6 +8,7 @@ mod agents;
 mod app;
 mod assistant;
 mod avatar;
+mod cloud;
 mod fonts;
 mod history;
 mod ime;

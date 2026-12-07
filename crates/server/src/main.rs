@@ -37,6 +37,13 @@ enum Command {
     User(UserCommand),
     /// 显示 TLS 证书指纹
     Fingerprint,
+    /// 由 systemd 服务调用：解密存储密钥并挂载对象存储
+    #[command(hide = true)]
+    StorageRun {
+        #[arg(long)]
+        data_dir: PathBuf,
+        id: String,
+    },
     /// 由任务调度器调用：备份数据库
     #[command(hide = true)]
     BackupDb {
@@ -215,6 +222,7 @@ fn main() -> Result<()> {
                 .build()?
                 .block_on(modules::mysql::run_backup_job(&ctx, &database, &job, keep))
         }
+        Command::StorageRun { data_dir, id } => modules::storage::run_mount(&data_dir, &id),
         Command::Fingerprint => {
             let cfg = Config::load(&cli.config)?;
             println!("{}", tls::fingerprint(&cfg.tls_cert)?);

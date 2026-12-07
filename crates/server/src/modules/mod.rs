@@ -8,6 +8,7 @@ pub mod mysql;
 pub mod settings;
 pub mod sites;
 pub mod software;
+pub mod storage;
 pub mod system;
 pub mod web;
 
@@ -176,6 +177,15 @@ pub fn summary(req: &Request) -> String {
         ExecWriteFile { path, content } => format!("exec write {path:?} bytes={}", content.len()),
         SoftwareTaskCancel { id } => format!("software cancel task={id}"),
         SoftwareTaskClear => "software clear-tasks".into(),
+        StorageSave(s) => format!(
+            "storage save id={:?} name={:?} provider={:?} bucket={:?} mount={:?}",
+            s.id, s.name, s.provider, s.bucket, s.mount_path
+        ),
+        StorageDelete { id } => format!("storage delete {id:?}"),
+        StorageMount { id } => format!("storage mount {id:?}"),
+        StorageUnmount { id } => format!("storage unmount {id:?}"),
+        StorageInstall => "storage install-rclone".into(),
+        StorageUseAsBackup { id } => format!("storage use-as-backup {id:?}"),
         JobSave(j) => format!(
             "job save id={:?} name={:?} kind={:?} user={:?} enabled={}",
             j.id, j.name, j.kind, j.user, j.enabled
@@ -388,6 +398,14 @@ pub async fn dispatch(ctx: &Context, req: Request) -> Result<Response> {
         CronImport { ids, comment_out } => {
             cron::import(ctx, &ids, comment_out).await.map(Response::Ok)
         }
+        StorageList => storage::list(ctx).await.map(Response::Storage),
+        StorageSave(spec) => storage::save_remote(ctx, &spec).await.map(Response::Ok),
+        StorageDelete { id } => storage::delete(ctx, &id).await.map(Response::Ok),
+        StorageTest { id } => storage::test(ctx, &id).await.map(Response::Ok),
+        StorageMount { id } => storage::mount(ctx, &id).await.map(Response::Ok),
+        StorageUnmount { id } => storage::unmount(ctx, &id).await.map(Response::Ok),
+        StorageInstall => storage::install().await.map(Response::Ok),
+        StorageUseAsBackup { id } => storage::use_as_backup(ctx, &id).await.map(Response::Ok),
         ExecRun {
             command,
             cwd,

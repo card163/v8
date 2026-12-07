@@ -200,6 +200,9 @@ fn container_actions(s: &mut Session, ui: &mut Ui, id: String, name: String, sta
             ui.spinner();
             return;
         }
+        if !widgets::row_hot(ui) {
+            return;
+        }
         ui.menu_button(tr("更多"), |ui| {
             if running && widgets::button(ui, tr("重启…")) {
                 s.confirm = Some(ask(
@@ -277,6 +280,9 @@ fn images(s: &mut Session, ui: &mut Ui, rows: &[Vec<String>]) {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if s.busy(&target) {
                 ui.spinner();
+                return;
+            }
+            if !widgets::row_hot(ui) {
                 return;
             }
             ui.menu_button(tr("更多"), |ui| {

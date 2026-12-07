@@ -203,6 +203,9 @@ fn databases(s: &mut Session, ui: &mut Ui, rows: &[Vec<String>]) {
                 ui.spinner();
                 return;
             }
+            if !widgets::row_hot(ui) {
+                return;
+            }
             ui.menu_button(tr("更多"), |ui| {
                 if widgets::menu_danger(ui, tr("删除数据库…")) {
                     let intent = Intent::Send {
@@ -260,6 +263,9 @@ fn users(s: &mut Session, ui: &mut Ui, rows: &[Vec<String>]) {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if SYSTEM_USERS.contains(&user.as_str()) {
                 widgets::muted(ui, tr("系统账号"));
+                return;
+            }
+            if !widgets::row_hot(ui) {
                 return;
             }
             ui.menu_button(tr("更多"), |ui| {
@@ -321,6 +327,9 @@ fn backups(s: &mut Session, ui: &mut Ui, rows: &[Vec<String>]) {
             let target = format!("backup:{file}");
             if s.busy(&target) {
                 ui.spinner();
+                return;
+            }
+            if !widgets::row_hot(ui) {
                 return;
             }
             ui.menu_button(tr("更多"), |ui| {

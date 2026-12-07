@@ -2,7 +2,7 @@
 
 use super::icons::{self, Icon};
 use super::theme::{self, palette};
-use super::{certs, database, docker, files, jobs, sites, software, web, widgets, Modal};
+use super::{certs, database, docker, files, jobs, sites, software, storage, web, widgets, Modal};
 use crate::app::{Output, Session, Slot, ToastKind};
 use crate::panes::Content;
 use eframe::egui::{
@@ -331,12 +331,20 @@ fn content(s: &mut Session, ui: &mut Ui, mode: Mode) {
                     files::editor(s, ui, editor);
                     true
                 }
+                Content::Image(view) => {
+                    files::image_view(s, ui, view);
+                    true
+                }
                 Content::Trash => {
                     files::trash_view(s, ui);
                     true
                 }
                 Content::Transfers => {
                     files::transfers_view(s, ui);
+                    true
+                }
+                Content::Storage => {
+                    storage::view(s, ui);
                     true
                 }
                 Content::Site(editor) => {
@@ -375,6 +383,7 @@ fn form_view(s: &mut Session, ui: &mut Ui, form: &mut Modal) -> bool {
         Modal::CertUpload(f) => certs::upload(s, ui, f),
         Modal::Job(f) => jobs::edit(s, ui, f),
         Modal::File(f) => files::form(s, ui, f),
+        Modal::Storage(f) => storage::form(s, ui, f),
         Modal::Trigger(f) => jobs::trigger(s, ui, f),
         Modal::ClearRuns(f) => jobs::clear(s, ui, f),
         Modal::CronImport(f) => jobs::import(s, ui, f),

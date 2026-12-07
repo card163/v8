@@ -565,6 +565,9 @@ fn ssl_cell(ui: &mut Ui, site: &SiteSummary) {
 
 fn actions(s: &mut Session, ui: &mut Ui, site: &SiteSummary) {
     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+        if !widgets::row_hot(ui) {
+            return;
+        }
         if widgets::button(ui, tr("设置")) {
             open(s, site);
         }

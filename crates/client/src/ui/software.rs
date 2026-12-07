@@ -336,6 +336,10 @@ fn actions(
     wide: bool,
 ) {
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        // 有进行中的任务时一直显示进度入口
+        if task.is_none() && !widgets::row_hot(ui) {
+            return;
+        }
         let software = item.software;
         if let Some(task) = task {
             if widgets::button(

@@ -74,6 +74,13 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                         ui.heading(tr("连接服务器"));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             language = super::settings::language_box(ui, "login_language");
+                            if ui
+                                .button(tr("云安全组"))
+                                .on_hover_text(tr("连接前先在云上放行服务器端口"))
+                                .clicked()
+                            {
+                                app.cloud_screen = true;
+                            }
                         });
                     });
                     if let Some(language) = language {

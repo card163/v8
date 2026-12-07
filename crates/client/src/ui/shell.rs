@@ -323,7 +323,11 @@ pub fn main_screen(app: &mut App, ui: &mut Ui) {
         s.load(Slot::System);
     }
     shortcuts(s, &ctx);
-    match rail::show(s, ui) {
+    let cloud_alert = app.cloud.alerting();
+    let Some(s) = app.session.as_mut() else {
+        return;
+    };
+    match rail::show(s, ui, cloud_alert) {
         Some(rail::Choice::Page(page)) => go(s, page),
         Some(rail::Choice::Settings) => s.views.settings.show_window(),
         Some(rail::Choice::Refresh) => super::refresh(s),
@@ -373,6 +377,8 @@ pub fn main_screen(app: &mut App, ui: &mut Ui) {
     confirm_dialog(s, &ctx);
     toasts(s, &ctx);
     super::settings::show(app, &ctx);
+    // 云安全组页需要总密码时在这里弹出输入框
+    super::login::vault_gate(app, &ctx);
     let Some(s) = app.session.as_mut() else {
         return;
     };

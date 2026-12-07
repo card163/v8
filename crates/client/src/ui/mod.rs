@@ -1,5 +1,6 @@
 mod assistant;
 mod certs;
+pub mod cloud;
 mod database;
 mod dock;
 mod docker;
@@ -18,6 +19,7 @@ pub mod settings;
 pub mod shell;
 pub mod sites;
 pub mod software;
+pub mod storage;
 mod switcher;
 pub mod theme;
 mod web;
@@ -42,6 +44,8 @@ pub struct Views {
     pub jobs: jobs::State,
     pub settings: settings::State,
     pub files: files::State,
+    /// 云安全组页需要重新读取
+    pub cloud_refresh: bool,
 }
 
 /// 面板中的表单
@@ -62,6 +66,7 @@ pub enum Modal {
     ClearRuns(jobs::ClearForm),
     CronImport(jobs::ImportForm),
     File(files::FileForm),
+    Storage(Box<storage::StorageForm>),
 }
 
 impl Modal {
@@ -82,6 +87,7 @@ impl Modal {
             Modal::ClearRuns(_) => tr("清理记录").into(),
             Modal::CronImport(_) => tr("迁移系统计划任务").into(),
             Modal::File(f) => f.title(),
+            Modal::Storage(f) => f.title(),
         }
     }
 
@@ -103,6 +109,7 @@ impl Modal {
             Modal::ClearRuns(_) => "runs:clear".into(),
             Modal::CronImport(_) => "cron:import".into(),
             Modal::File(f) => format!("fileop:{}", f.title()),
+            Modal::Storage(f) => f.key(),
         })
     }
 
@@ -136,10 +143,14 @@ pub fn refresh(s: &mut Session) {
         Page::Software => software::refresh(s),
         Page::Files => files::refresh(s),
         Page::Assistant => {}
+        Page::Cloud => s.views.cloud_refresh = true,
     }
 }
 
 fn page(app: &mut App, ui: &mut Ui) {
+    if app.session.as_ref().is_some_and(|s| s.page == Page::Cloud) {
+        return cloud::show(app, ui);
+    }
     let Some(s) = app.session.as_mut() else {
         return;
     };
@@ -154,6 +165,7 @@ fn page(app: &mut App, ui: &mut Ui) {
         Page::Software => software::show(s, ui),
         Page::Files => files::show(s, ui),
         Page::Assistant => assistant::show(s, ui),
+        Page::Cloud => {}
     }
 }
 

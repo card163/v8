@@ -1,7 +1,9 @@
 //! 文件管理页：多标签目录浏览、批量操作、上传下载。
 
+mod image;
 mod panes;
 
+pub use image::{view as image_view, ImageView};
 use ops_client::i18n::tr;
 use ops_client::tf;
 pub use panes::{editor, form, saved, transfers_view, trash_view, FileEditor, FileForm};
@@ -12,7 +14,9 @@ use super::{theme, Modal};
 use crate::app::{Confirm, Intent, Session, Slot, Tag};
 use eframe::egui::{self, Align, Key, Layout, RichText, Ui};
 use egui_extras::Column;
-use ops_proto::{FileEntry, FileKind, FileListing, FileOp, Request, Response, FEATURE_FILES};
+use ops_proto::{
+    FileEntry, FileKind, FileListing, FileOp, Request, Response, FEATURE_FILES, FEATURE_STORAGE,
+};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -315,33 +319,55 @@ pub fn show(s: &mut Session, ui: &mut Ui) {
 }
 
 fn tab_bar(s: &mut Session, ui: &mut Ui) {
-    let (mut select, mut close, mut add) = (None, None, false);
-    ui.horizontal_wrapped(|ui| {
-        let f = &s.views.files;
-        for (i, path) in f.tabs.iter().enumerate() {
-            let name = match base_name(path) {
-                "" => tr("根目录"),
-                n => n,
-            };
-            if ui
-                .selectable_label(i == f.active, name)
-                .on_hover_text(path)
-                .clicked()
-            {
-                select = Some(i);
-            }
-            if f.tabs.len() > 1 && i == f.active && ui.small_button("×").clicked() {
-                close = Some(i);
-            }
-        }
+    let (mut select, mut close, mut add, mut storage) = (None, None, false, false);
+    // 右上角固定放“对象存储”，标签在剩余宽度内排列
+    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+        let supported = s.client.supports(FEATURE_STORAGE);
+        let hint = if supported {
+            tr("把阿里云 OSS、腾讯云 COS、华为云 OBS 挂载到服务器目录，可一键用作备份目录")
+        } else {
+            tr("这台服务器上的 opsd 版本过旧，请先升级服务端")
+        };
         if ui
-            .small_button("+")
-            .on_hover_text(tr("新建标签页"))
+            .add_enabled(supported, egui::Button::new(tr("对象存储")))
+            .on_hover_text(hint)
+            .on_disabled_hover_text(hint)
             .clicked()
         {
-            add = true;
+            storage = true;
         }
+        ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let f = &s.views.files;
+                for (i, path) in f.tabs.iter().enumerate() {
+                    let name = match base_name(path) {
+                        "" => tr("根目录"),
+                        n => n,
+                    };
+                    if ui
+                        .selectable_label(i == f.active, name)
+                        .on_hover_text(path)
+                        .clicked()
+                    {
+                        select = Some(i);
+                    }
+                    if f.tabs.len() > 1 && i == f.active && ui.small_button("×").clicked() {
+                        close = Some(i);
+                    }
+                }
+                if ui
+                    .small_button("+")
+                    .on_hover_text(tr("新建标签页"))
+                    .clicked()
+                {
+                    add = true;
+                }
+            });
+        });
     });
+    if storage {
+        s.open_storage();
+    }
     if let Some(i) = select.filter(|i| *i != s.views.files.active) {
         s.views.files.active = i;
         changed(s);
@@ -623,7 +649,9 @@ fn table(s: &mut Session, ui: &mut Ui, listing: &FileListing) {
         }
         widgets::muted(ui, summary);
     });
-    widgets::table(ui, "files", &headers, entries.len(), |ui, i, col| {
+    // 换目录后不保留上一个目录里点过的行
+    let table_id = format!("files:{dir}");
+    widgets::table(ui, &table_id, &headers, entries.len(), |ui, i, col| {
         let e = entries[i];
         let path = full_path(&dir, e);
         match columns[col].0 {
@@ -651,6 +679,16 @@ fn table(s: &mut Session, ui: &mut Ui, listing: &FileListing) {
 fn open_entry(s: &mut Session, e: &FileEntry, path: &str) {
     match e.kind {
         FileKind::Dir => go(s, path.to_string()),
+        FileKind::File if image::is_image(path) => {
+            if e.size > image::MAX_SIZE {
+                s.toast(
+                    crate::app::ToastKind::Warning,
+                    tf!("图片过大（{}），请下载后查看", size_text(e.size)),
+                );
+            } else {
+                s.open_image(path.to_string());
+            }
+        }
         FileKind::File if e.size <= ops_proto::MAX_EDIT_SIZE && !is_archive(path) => {
             s.open_editor(path.to_string());
         }
@@ -723,6 +761,9 @@ fn size_cell(s: &mut Session, ui: &mut Ui, e: &FileEntry, path: &str) {
 fn actions(s: &mut Session, ui: &mut Ui, e: &FileEntry, path: &str, wide: bool) {
     let path = path.to_string();
     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+        if !widgets::row_hot(ui) {
+            return;
+        }
         let editable = e.kind == FileKind::File;
         if wide {
             if editable {

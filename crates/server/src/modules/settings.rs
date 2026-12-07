@@ -40,11 +40,19 @@ fn load(paths: &Paths) -> Result<Stored> {
     }
 }
 
-/// 当前生效的备份目录。设置文件损坏时报错，避免把备份写到意料之外的位置。
-pub fn backup_dir(paths: &Paths) -> Result<PathBuf> {
+/// 设置里的备份目录，不检查它是否可用
+pub(super) fn configured_backup_dir(paths: &Paths) -> Result<PathBuf> {
     Ok(load(paths)?
         .backup_dir
         .unwrap_or_else(|| paths.backup_dir.clone()))
+}
+
+/// 当前生效的备份目录。设置文件损坏时报错，避免把备份写到意料之外的位置；
+/// 备份目录是对象存储挂载点却没有挂上时也报错，否则备份会悄悄写进本地磁盘。
+pub fn backup_dir(paths: &Paths) -> Result<PathBuf> {
+    let dir = configured_backup_dir(paths)?;
+    super::storage::ensure_mounted(paths, &dir)?;
+    Ok(dir)
 }
 
 pub fn site_dir(paths: &Paths) -> Result<PathBuf> {
@@ -56,12 +64,12 @@ pub fn site_dir(paths: &Paths) -> Result<PathBuf> {
 pub fn get(ctx: &Context) -> Result<ServerSettings> {
     Ok(ServerSettings {
         site_dir: site_dir(&ctx.paths)?.display().to_string(),
-        backup_dir: backup_dir(&ctx.paths)?.display().to_string(),
+        backup_dir: configured_backup_dir(&ctx.paths)?.display().to_string(),
     })
 }
 
 /// 解析路径中已经存在部分的符号链接
-fn resolve(path: &Path) -> PathBuf {
+pub(super) fn resolve(path: &Path) -> PathBuf {
     for ancestor in path.ancestors() {
         if let Ok(real) = fs::canonicalize(ancestor) {
             let rest = path.strip_prefix(ancestor).unwrap_or(Path::new(""));
@@ -71,7 +79,7 @@ fn resolve(path: &Path) -> PathBuf {
     path.to_path_buf()
 }
 
-fn check(ctx: &Context, what: &str, value: &str) -> Result<PathBuf> {
+pub(super) fn check(ctx: &Context, what: &str, value: &str) -> Result<PathBuf> {
     let path = Path::new(value.trim());
     if !path.is_absolute()
         || value.contains('\0')
@@ -108,7 +116,7 @@ fn check(ctx: &Context, what: &str, value: &str) -> Result<PathBuf> {
 }
 
 /// 备份会以 root 身份写入并用于恢复数据库，目录不能被其他用户改动
-fn trusted_backup_dir(path: &Path) -> Result<()> {
+pub(super) fn trusted_backup_dir(path: &Path) -> Result<()> {
     let meta = fs::metadata(path)?;
     // SAFETY: geteuid 无副作用
     let me = unsafe { libc::geteuid() };
@@ -129,7 +137,7 @@ pub fn set(ctx: &Context, settings: &ServerSettings) -> Result<String> {
     if real_backup.starts_with(&real_site) || real_site.starts_with(&real_backup) {
         bail!("备份目录与建站目录不能互相包含");
     }
-    let old_backup = backup_dir(&ctx.paths)?;
+    let old_backup = configured_backup_dir(&ctx.paths)?;
     if !site.exists() {
         fs::create_dir_all(&site).with_context(|| format!("创建 {} 失败", site.display()))?;
         fs::set_permissions(&site, fs::Permissions::from_mode(0o755))?;
@@ -157,6 +165,36 @@ pub fn set(ctx: &Context, settings: &ServerSettings) -> Result<String> {
         ));
     }
     Ok("设置已保存".into())
+}
+
+/// 只修改备份目录，建站目录保持不变
+pub fn set_backup_dir(ctx: &Context, dir: &Path) -> Result<()> {
+    let backup = check(ctx, "备份目录", &dir.display().to_string())?;
+    let stored = load(&ctx.paths)?;
+    let real_site = resolve(
+        &stored
+            .site_dir
+            .clone()
+            .unwrap_or_else(|| DEFAULT_SITE_DIR.into()),
+    );
+    let real_backup = resolve(&backup);
+    if real_backup.starts_with(&real_site) || real_site.starts_with(&real_backup) {
+        bail!("备份目录与建站目录不能互相包含");
+    }
+    if backup.exists() {
+        trusted_backup_dir(&backup)?;
+    } else {
+        util::ensure_dir(&backup, 0o700)?;
+    }
+    let stored = Stored {
+        backup_dir: Some(backup),
+        ..stored
+    };
+    util::write_atomic(
+        &file(&ctx.paths),
+        &serde_json::to_vec_pretty(&stored)?,
+        0o600,
+    )
 }
 
 #[cfg(test)]

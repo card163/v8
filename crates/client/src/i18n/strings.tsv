@@ -1199,3 +1199,158 @@ agent 名称（可选）	agent 名稱（選填）	Agent name (optional)	agent �
 确认重置	確認重置	Confirm reset	リセットを確認	초기화 확인
 忘记密码	忘記密碼	Forgot password	パスワードを忘れた	비밀번호 분실
 暂不设置	暫不設定	Not now	今はしない	나중에
+Access Key 与 Secret 留空表示不修改。	Access Key 與 Secret 留空表示不修改。	Leave Access Key and Secret empty to keep them unchanged.	Access Key と Secret は空欄のままなら変更されません。	Access Key와 Secret을 비워 두면 변경되지 않습니다.
+IP 守护	IP 守護	IP guard	IP ガード	IP 보호
+VPC ID（可选）	VPC ID（選填）	VPC ID (optional)	VPC ID（任意）	VPC ID(선택)
+\n公网 IP 未放行 22 端口	\n公網 IP 未放行 22 連接埠	\nPublic IP not allowed on port 22	\nグローバル IP がポート 22 で許可されていません	\n공인 IP가 22번 포트에서 허용되지 않음
+一键替换	一鍵替換	Replace now	ワンクリックで置換	한 번에 교체
+云主机	雲主機	Instances	クラウドホスト	클라우드 호스트
+云主机的安全组已更新	雲主機的安全組已更新	Instance security groups updated	ホストのセキュリティグループを更新しました	호스트의 보안 그룹을 업데이트했습니다
+云厂商	雲廠商	Provider	クラウド事業者	클라우드 업체
+云安全组	雲安全組	Cloud security groups	クラウドセキュリティグループ	클라우드 보안 그룹
+云账号已更新	雲帳號已更新	Cloud account updated	クラウドアカウントを更新しました	클라우드 계정을 업데이트했습니다
+云账号已添加	雲帳號已新增	Cloud account added	クラウドアカウントを追加しました	클라우드 계정을 추가했습니다
+云账号的 AccessKey 用总密码加密保存，解锁后才能使用。	雲帳號的 AccessKey 以總密碼加密儲存，解鎖後才能使用。	Cloud AccessKeys are encrypted with the master password. Unlock to use them.	クラウドアカウントの AccessKey はマスターパスワードで暗号化して保存されます。解除すると使用できます。	클라우드 계정의 AccessKey는 마스터 비밀번호로 암호화되어 저장됩니다. 잠금을 해제해야 사용할 수 있습니다.
+仍被云主机使用的安全组无法删除。	仍被雲主機使用的安全組無法刪除。	A security group still used by an instance cannot be deleted.	ホストで使用中のセキュリティグループは削除できません。	호스트에서 사용 중인 보안 그룹은 삭제할 수 없습니다.
+代理地址不合法	代理位址不合法	Invalid proxy address	プロキシのアドレスが正しくありません	프록시 주소가 올바르지 않습니다
+优先级	優先級	Priority	優先度	우선순위
+优先级（1–100，数字越小越优先）	優先級（1–100，數字越小越優先）	Priority (1–100, lower is higher)	優先度（1〜100、小さいほど優先）	우선순위(1–100, 숫자가 작을수록 우선)
+保存云账号失败：{}	儲存雲帳號失敗：{}	Failed to save cloud accounts: {}	クラウドアカウントの保存に失敗しました：{}	클라우드 계정 저장 실패: {}
+保存前会用它读取区域列表来验证。建议使用只授予安全组与云主机权限的子账号 Key。	儲存前會用它讀取區域清單來驗證。建議使用只授予安全組與雲主機權限的子帳號 Key。	It is verified by listing regions before saving. Use a sub-account key limited to security groups and instances.	保存前にリージョン一覧の取得で検証します。セキュリティグループとホストの権限のみのサブアカウントキーを推奨します。	저장하기 전에 리전 목록을 읽어 검증합니다. 보안 그룹과 호스트 권한만 있는 하위 계정 키를 권장합니다.
+修改安全组	修改安全組	Edit security groups	セキュリティグループを変更	보안 그룹 변경
+修改安全组 · {}	修改安全組 · {}	Edit security groups · {}	セキュリティグループを変更 · {}	보안 그룹 변경 · {}
+入方向	入方向	Inbound	インバウンド	인바운드
+公网	公網	Public	パブリック	공인
+公网 IP	公網 IP	Public IP	パブリック IP	공인 IP
+公网 IP {} 未放行 22 端口：{}	公網 IP {} 未放行 22 連接埠：{}	Public IP {} is not allowed on port 22: {}	グローバル IP {} はポート 22 で許可されていません：{}	공인 IP {}이(가) 22번 포트에서 허용되지 않음: {}
+内网	內網	Private	プライベート	사설
+内网 IP	內網 IP	Private IP	プライベート IP	사설 IP
+出方向	出方向	Outbound	アウトバウンド	아웃바운드
+创建网络客户端失败	建立網路用戶端失敗	Failed to create network client	ネットワーククライアントの作成に失敗しました	네트워크 클라이언트 생성 실패
+删除云账号“{}”？	刪除雲帳號「{}」？	Delete cloud account “{}”?	クラウドアカウント「{}」を削除しますか？	클라우드 계정 “{}”을(를) 삭제할까요?
+删除安全组	刪除安全組	Delete security group	セキュリティグループを削除	보안 그룹 삭제
+删除安全组“{}”？	刪除安全組「{}」？	Delete security group “{}”?	セキュリティグループ「{}」を削除しますか？	보안 그룹 “{}”을(를) 삭제할까요?
+删除规则	刪除規則	Delete rule	ルールを削除	규칙 삭제
+删除账号	刪除帳號	Delete account	アカウントを削除	계정 삭제
+删除这条规则？	刪除這條規則？	Delete this rule?	このルールを削除しますか？	이 규칙을 삭제할까요?
+勾选要绑定的安全组，至少保留一个。	勾選要綁定的安全組，至少保留一個。	Select the security groups to bind. Keep at least one.	関連付けるセキュリティグループを選択してください（最低 1 つ）。	연결할 보안 그룹을 선택하세요. 최소 하나는 유지해야 합니다.
+区域	區域	Region	リージョン	리전
+协议	協定	Protocol	プロトコル	프로토콜
+只会从本机移除保存的 AccessKey，不会改动云上的任何资源。	只會從本機移除儲存的 AccessKey，不會改動雲上的任何資源。	Only the saved AccessKey is removed from this computer. Nothing in the cloud is changed.	このコンピューターから保存済みの AccessKey を削除するだけで、クラウド上のリソースは変更されません。	이 컴퓨터에 저장된 AccessKey만 제거되며 클라우드의 리소스는 변경되지 않습니다.
+名称（可选）	名稱（選填）	Name (optional)	名前（任意）	이름(선택)
+在安全组详情中开启「守护本机公网 IP 的 22 端口」后，这里会持续检测并在未放行时提醒。	在安全組詳情中開啟「守護本機公網 IP 的 22 連接埠」後，這裡會持續偵測並在未放行時提醒。	Turn on “Guard this computer's public IP on port 22” in a security group's details, and it is checked here and you are alerted when it is not allowed.	セキュリティグループの詳細で「このコンピューターのグローバル IP のポート 22 を保護」を有効にすると、ここで継続的に確認し、未許可の場合に通知します。	보안 그룹 상세에서 “이 컴퓨터 공인 IP의 22번 포트 보호”를 켜면 여기서 계속 확인하고 허용되지 않을 때 알려 줍니다.
+守护	守護	Guard	ガード	보호
+守护本机公网 IP 的 22 端口	守護本機公網 IP 的 22 連接埠	Guard this computer's public IP on port 22	このコンピューターのグローバル IP のポート 22 を保護	이 컴퓨터 공인 IP의 22번 포트 보호
+安全组	安全組	Security groups	セキュリティグループ	보안 그룹
+安全组已创建	安全組已建立	Security group created	セキュリティグループを作成しました	보안 그룹을 만들었습니다
+安全组已删除	安全組已刪除	Security group deleted	セキュリティグループを削除しました	보안 그룹을 삭제했습니다
+定时检测本机公网 IP 是否已放行 22 端口，未放行时提醒，并可一键替换。只会修改描述为守护标记的规则。	定時偵測本機公網 IP 是否已放行 22 連接埠，未放行時提醒，並可一鍵替換。只會修改描述為守護標記的規則。	Periodically checks that this computer's public IP is allowed on port 22, alerts you if not, and can replace it in one click. Only rules whose description is the guard tag are changed.	このコンピューターのグローバル IP がポート 22 で許可されているか定期的に確認し、未許可なら通知してワンクリックで置換できます。説明がガード用タグのルールだけを変更します。	이 컴퓨터의 공인 IP가 22번 포트에서 허용되는지 주기적으로 확인하고, 허용되지 않으면 알리며 한 번에 교체할 수 있습니다. 설명이 보호 태그인 규칙만 수정합니다.
+已放行	已放行	Allowed	許可済み	허용됨
+已放行 {} 的 22 端口	已放行 {} 的 22 連接埠	Allowed {} on port 22	{} のポート 22 を許可しました	{}의 22번 포트를 허용했습니다
+已放行代理出口 {} 的 22 端口	已放行代理出口 {} 的 22 連接埠	Allowed proxy exit {} on port 22	プロキシの出口 {} のポート 22 を許可しました	프록시 출구 {}의 22번 포트를 허용했습니다
+所有 IPv4	所有 IPv4	All IPv4	すべての IPv4	모든 IPv4
+按名称或 ID 筛选	依名稱或 ID 篩選	Filter by name or ID	名前または ID で絞り込み	이름 또는 ID로 필터
+授权对象	授權對象	Source / target	許可対象	허용 대상
+授权对象（CIDR）	授權對象（CIDR）	Source / target (CIDR)	許可対象（CIDR）	허용 대상(CIDR)
+描述（可选）	描述（選填）	Description (optional)	説明（任意）	설명(선택)
+放行代理出口 IP	放行代理出口 IP	Allow proxy exit IP	プロキシ出口 IP を許可	프록시 출구 IP 허용
+放行当前公网 IP 的 22 端口，并撤销本软件创建的旧规则，不会改动其他规则	放行目前公網 IP 的 22 連接埠，並撤銷本軟體建立的舊規則，不會改動其他規則	Allows the current public IP on port 22 and revokes old rules created by this app. Other rules are untouched.	現在のグローバル IP のポート 22 を許可し、このアプリが作成した古いルールを取り消します。他のルールは変更しません。	현재 공인 IP의 22번 포트를 허용하고 이 앱이 만든 이전 규칙을 취소합니다. 다른 규칙은 변경하지 않습니다.
+新建安全组	新增安全組	New security group	セキュリティグループを作成	보안 그룹 만들기
+方向	方向	Direction	方向	방향
+无法获取公网 IP，请检查网络	無法取得公網 IP，請檢查網路	Cannot get the public IP. Check the network.	グローバル IP を取得できません。ネットワークを確認してください	공인 IP를 가져올 수 없습니다. 네트워크를 확인하세요
+未放行	未放行	Not allowed	未許可	허용 안 됨
+本机 {}	本機 {}	This computer {}	このコンピューター {}	이 컴퓨터 {}
+本机公网 IP {}	本機公網 IP {}	This computer's public IP {}	このコンピューターのグローバル IP {}	이 컴퓨터 공인 IP {}
+查看规则	檢視規則	View rules	ルールを表示	규칙 보기
+检查失败：{}	檢查失敗：{}	Check failed: {}	確認に失敗しました：{}	확인 실패: {}
+正在检测…	正在偵測…	Checking…	確認中…	확인 중…
+没有匹配的安全组	沒有符合的安全組	No matching security groups	一致するセキュリティグループはありません	일치하는 보안 그룹이 없습니다
+没有规则	沒有規則	No rules	ルールはありません	규칙 없음
+添加云账号	新增雲帳號	Add cloud account	クラウドアカウントを追加	클라우드 계정 추가
+添加阿里云、腾讯云、AWS 或华为云的 AccessKey 后，可以管理安全组并守护本机公网 IP。	新增阿里雲、騰訊雲、AWS 或華為雲的 AccessKey 後，可以管理安全組並守護本機公網 IP。	Add an AccessKey for Alibaba Cloud, Tencent Cloud, AWS or Huawei Cloud to manage security groups and guard this computer's public IP.	Alibaba Cloud・Tencent Cloud・AWS・Huawei Cloud の AccessKey を追加すると、セキュリティグループの管理とグローバル IP の保護ができます。	알리바바 클라우드, 텐센트 클라우드, AWS 또는 화웨이 클라우드의 AccessKey를 추가하면 보안 그룹을 관리하고 이 컴퓨터의 공인 IP를 보호할 수 있습니다.
+留空表示不修改	留空表示不修改	Leave empty to keep	空欄なら変更しません	비워 두면 변경 안 함
+立即检测	立即偵測	Check now	今すぐ確認	지금 확인
+端口范围（起/止）	連接埠範圍（起/止）	Port range (from/to)	ポート範囲（開始/終了）	포트 범위(시작/끝)
+策略	策略	Policy	ポリシー	정책
+编辑云账号	編輯雲帳號	Edit cloud account	クラウドアカウントを編集	클라우드 계정 편집
+网卡类型	網卡類型	NIC type	NIC タイプ	NIC 유형
+规则已删除	規則已刪除	Rule deleted	ルールを削除しました	규칙을 삭제했습니다
+规则已添加	規則已新增	Rule added	ルールを追加しました	규칙을 추가했습니다
+该云厂商下已有相同的 Access Key	該雲廠商下已有相同的 Access Key	This provider already has the same Access Key	このクラウド事業者には同じ Access Key が既にあります	이 업체에 같은 Access Key가 이미 있습니다
+该云厂商下已有相同的 Access Key，请使用编辑修改	該雲廠商下已有相同的 Access Key，請使用編輯修改	This provider already has the same Access Key. Use Edit to change it.	このクラウド事業者には同じ Access Key が既にあります。編集で変更してください	이 업체에 같은 Access Key가 이미 있습니다. 편집으로 수정하세요
+该安全组未启用 IP 守护	該安全組未啟用 IP 守護	IP guard is not enabled for this security group	このセキュリティグループでは IP ガードが無効です	이 보안 그룹은 IP 보호가 꺼져 있습니다
+请先选择云账号	請先選擇雲帳號	Choose a cloud account first	先にクラウドアカウントを選択してください	먼저 클라우드 계정을 선택하세요
+请填写安全组名称	請填寫安全組名稱	Enter a security group name	セキュリティグループ名を入力してください	보안 그룹 이름을 입력하세요
+还没有云账号	還沒有雲帳號	No cloud accounts yet	クラウドアカウントがありません	클라우드 계정이 없습니다
+还没有开启 IP 守护的安全组。请先在安全组详情里开启「守护本机公网 IP 的 22 端口」	還沒有開啟 IP 守護的安全組。請先在安全組詳情裡開啟「守護本機公網 IP 的 22 連接埠」	No security group has IP guard on yet. Turn on “Guard this computer's public IP on port 22” in a security group's details first.	IP ガードが有効なセキュリティグループがありません。先にセキュリティグループの詳細で「このコンピューターのグローバル IP のポート 22 を保護」を有効にしてください	IP 보호가 켜진 보안 그룹이 없습니다. 먼저 보안 그룹 상세에서 “이 컴퓨터 공인 IP의 22번 포트 보호”를 켜세요
+这个区域没有云主机	這個區域沒有雲主機	No instances in this region	このリージョンにホストはありません	이 리전에 호스트가 없습니다
+这个区域还没有安全组	這個區域還沒有安全組	No security groups in this region	このリージョンにセキュリティグループはありません	이 리전에 보안 그룹이 없습니다
+通过代理无法访问网络，请检查代理设置	透過代理無法存取網路，請檢查代理設定	Cannot reach the network through the proxy. Check proxy settings.	プロキシ経由でネットワークに接続できません。プロキシ設定を確認してください	프록시를 통해 네트워크에 접속할 수 없습니다. 프록시 설정을 확인하세요
+通过本机代理检测出口 IP，并放行它的 22 端口（对所有已守护的安全组生效）	透過本機代理偵測出口 IP，並放行它的 22 連接埠（對所有已守護的安全組生效）	Detects the exit IP through the local proxy and allows it on port 22 (applies to all guarded security groups)	ローカルプロキシ経由で出口 IP を検出し、ポート 22 を許可します（保護中のすべてのセキュリティグループに適用）	로컬 프록시로 출구 IP를 확인하고 22번 포트를 허용합니다(보호 중인 모든 보안 그룹에 적용)
+部分安全组放行失败：{}	部分安全組放行失敗：{}	Some security groups failed: {}	一部のセキュリティグループで許可に失敗しました：{}	일부 보안 그룹에서 허용 실패: {}
+需要输入总密码	需要輸入總密碼	Master password required	マスターパスワードが必要です	마스터 비밀번호 필요
+← 返回登录	← 返回登入	← Back to sign in	← ログインに戻る	← 로그인으로 돌아가기
+连接前先在云上放行服务器端口	連線前先在雲上放行伺服器連接埠	Open the server port in the cloud before connecting	接続前にクラウド側でサーバーのポートを許可します	연결하기 전에 클라우드에서 서버 포트를 허용합니다
+V8 端口 7810	V8 連接埠 7810	V8 port 7810	V8 ポート 7810	V8 포트 7810
+配置规则	配置規則	Configure rules	ルールを設定	규칙 설정
+已关联服务器 {} 与云主机 {}，下次直接进入它的安全组	已關聯伺服器 {} 與雲主機 {}，下次直接進入它的安全組	Linked server {} to instance {}. It opens its security group directly next time.	サーバー {} とホスト {} を関連付けました。次回からそのセキュリティグループを直接開きます。	서버 {}와(과) 호스트 {}을(를) 연결했습니다. 다음부터 해당 보안 그룹을 바로 엽니다.
+添加 {}	新增 {}	Add {}	{} を追加	{} 추가
+修改 {}	修改 {}	Edit {}	{} を編集	{} 수정
+请填写区域	請填寫區域	Enter the region	リージョンを入力してください	리전을 입력하세요
+请填写存储桶名称	請填寫儲存桶名稱	Enter the bucket name	バケット名を入力してください	버킷 이름을 입력하세요
+挂载目录需为绝对路径，如 /mnt/oss	掛載目錄需為絕對路徑，如 /mnt/oss	The mount directory must be an absolute path, e.g. /mnt/oss	マウント先は /mnt/oss のような絶対パスにしてください	마운트 디렉터리는 /mnt/oss 같은 절대 경로여야 합니다
+请填写访问密钥	請填寫存取金鑰	Enter the access key	アクセスキーを入力してください	액세스 키를 입력하세요
+要更换密钥时需要同时填写 ID 和密钥	要更換金鑰時需要同時填寫 ID 和金鑰	To replace the key, enter both the ID and the secret	キーを変更するには ID とシークレットの両方を入力してください	키를 바꾸려면 ID와 비밀 키를 모두 입력하세요
+例如 {}	例如 {}	e.g. {}	例: {}	예: {}
+接入点（可选）	接入點（選填）	Endpoint (optional)	エンドポイント（任意）	엔드포인트(선택)
+留空使用公网接入点；服务器与存储桶在同一地域时，改用内网接入点（oss-区域-internal.aliyuncs.com）不收流量费。	留空使用公網接入點；伺服器與儲存桶在同一地域時，改用內網接入點（oss-區域-internal.aliyuncs.com）不收流量費。	Leave empty for the public endpoint. If the server and bucket are in the same region, the internal endpoint (oss-<region>-internal.aliyuncs.com) has no traffic charge.	空欄の場合はパブリックエンドポイントを使います。サーバーとバケットが同じリージョンなら、内部エンドポイント（oss-リージョン-internal.aliyuncs.com）で通信料がかかりません。	비워 두면 공용 엔드포인트를 사용합니다. 서버와 버킷이 같은 리전이면 내부 엔드포인트(oss-리전-internal.aliyuncs.com)로 트래픽 요금이 없습니다.
+留空使用公网接入点；同地域的腾讯云服务器走内网访问不收流量费。	留空使用公網接入點；同地域的騰訊雲伺服器走內網存取不收流量費。	Leave empty for the public endpoint. Tencent Cloud servers in the same region reach it over the internal network at no traffic charge.	空欄の場合はパブリックエンドポイントを使います。同じリージョンの Tencent Cloud サーバーは内部ネットワークで通信料なしです。	비워 두면 공용 엔드포인트를 사용합니다. 같은 리전의 텐센트 클라우드 서버는 내부망으로 접근하여 트래픽 요금이 없습니다.
+留空使用公网接入点。	留空使用公網接入點。	Leave empty for the public endpoint.	空欄の場合はパブリックエンドポイントを使います。	비워 두면 공용 엔드포인트를 사용합니다.
+存储桶名称	儲存桶名稱	Bucket name	バケット名	버킷 이름
+腾讯云的存储桶名称带有 APPID 后缀，请填写完整名称。	騰訊雲的儲存桶名稱帶有 APPID 後綴，請填寫完整名稱。	Tencent Cloud bucket names end with the APPID; enter the full name.	Tencent Cloud のバケット名は APPID が付きます。完全な名前を入力してください。	텐센트 클라우드 버킷 이름은 APPID 접미사가 붙습니다. 전체 이름을 입력하세요.
+子目录（可选）	子目錄（選填）	Subdirectory (optional)	サブディレクトリ（任意）	하위 디렉터리(선택)
+只挂载存储桶里的这个目录；留空挂载整个存储桶。	只掛載儲存桶裡的這個目錄；留空掛載整個儲存桶。	Only this directory of the bucket is mounted; leave empty to mount the whole bucket.	バケット内のこのディレクトリだけをマウントします。空欄ならバケット全体です。	버킷의 이 디렉터리만 마운트합니다. 비워 두면 버킷 전체를 마운트합니다.
+挂载到服务器目录	掛載到伺服器目錄	Mount to server directory	サーバーのマウント先	서버 마운트 디렉터리
+需要是空目录，不存在时自动创建；只能包含字母、数字和 / . _ -	需要是空目錄，不存在時自動建立；只能包含字母、數字和 / . _ -	Must be an empty directory (created if missing); only letters, digits and / . _ - are allowed	空のディレクトリが必要です（なければ作成）。使える文字は英数字と / . _ - のみです	비어 있는 디렉터리여야 하며 없으면 만듭니다. 영문자, 숫자와 / . _ - 만 쓸 수 있습니다
+已保存 {}，不改请留空	已儲存 {}，不改請留空	Saved {}; leave empty to keep	保存済み {}。変更しない場合は空欄	저장됨 {}, 바꾸지 않으려면 비워 두세요
+显示密钥	顯示金鑰	Show secret	シークレットを表示	비밀 키 표시
+密钥用服务器本机密钥加密后保存（仅 root 可读），可防配置或备份被拷走，但防不了已取得 root 的人。建议使用只授予该存储桶读写权限的子账号密钥。	金鑰用伺服器本機金鑰加密後儲存（僅 root 可讀），可防設定或備份被拷走，但防不了已取得 root 的人。建議使用只授予該儲存桶讀寫權限的子帳號金鑰。	The key is encrypted with a key local to the server (readable by root only). This protects against copied configs or backups, not against someone who already has root. Use a sub-account key limited to this bucket.	キーはサーバー固有のキーで暗号化して保存されます（root のみ読み取り可）。設定やバックアップの流出は防げますが、root を奪われた場合は防げません。このバケットだけに権限を与えたサブアカウントのキーを推奨します。	키는 서버 로컬 키로 암호화해 저장됩니다(root만 읽기 가능). 설정이나 백업 유출은 막지만 이미 root를 얻은 사람은 막지 못합니다. 이 버킷에만 권한을 준 하위 계정 키를 권장합니다.
+对象存储	物件儲存	Object storage	オブジェクトストレージ	오브젝트 스토리지
+还没有对象存储	尚無物件儲存	No object storage yet	オブジェクトストレージはまだありません	아직 오브젝트 스토리지가 없습니다
+添加阿里云 OSS、腾讯云 COS 或华为云 OBS 后，可以把存储桶挂载成服务器目录，并一键用作数据库备份目录。	新增阿里雲 OSS、騰訊雲 COS 或華為雲 OBS 後，可以把儲存桶掛載成伺服器目錄，並一鍵用作資料庫備份目錄。	Add Alibaba Cloud OSS, Tencent Cloud COS or Huawei Cloud OBS to mount a bucket as a server directory and use it as the database backup directory in one click.	Alibaba Cloud OSS・Tencent Cloud COS・Huawei Cloud OBS を追加すると、バケットをサーバーのディレクトリとしてマウントし、ワンクリックで DB バックアップ先にできます。	알리바바 클라우드 OSS, 텐센트 클라우드 COS, 화웨이 클라우드 OBS를 추가하면 버킷을 서버 디렉터리로 마운트하고 한 번에 데이터베이스 백업 디렉터리로 쓸 수 있습니다.
+已就绪：rclone {}	已就緒：rclone {}	Ready: rclone {}	準備完了: rclone {}	준비됨: rclone {}
+需要先安装挂载组件	需要先安裝掛載元件	Mount components need to be installed first	先にマウント用コンポーネントのインストールが必要です	먼저 마운트 구성 요소를 설치해야 합니다
+挂载需要服务器上有 rclone 和 FUSE。点击安装会用系统软件源安装 rclone 与 fuse3。	掛載需要伺服器上有 rclone 和 FUSE。點擊安裝會用系統軟體源安裝 rclone 與 fuse3。	Mounting needs rclone and FUSE on the server. Install uses the system package repositories to install rclone and fuse3.	マウントにはサーバーに rclone と FUSE が必要です。インストールはシステムのパッケージリポジトリから rclone と fuse3 を導入します。	마운트에는 서버에 rclone과 FUSE가 필요합니다. 설치하면 시스템 패키지 저장소로 rclone과 fuse3을 설치합니다.
+安装 rclone	安裝 rclone	Install rclone	rclone をインストール	rclone 설치
+已挂载	已掛載	Mounted	マウント済み	마운트됨
+未挂载	未掛載	Not mounted	未マウント	마운트 안 됨
+备份目录	備份目錄	Backup directory	バックアップ先	백업 디렉터리
+存储桶 {}（{}）	儲存桶 {}（{}）	Bucket {} ({})	バケット {}（{}）	버킷 {}({})
+挂载目录 {}	掛載目錄 {}	Mounted at {}	マウント先 {}	마운트 디렉터리 {}
+{} 正被用作备份目录，卸载后数据库备份会暂停，直到重新挂载。	{} 正被用作備份目錄，卸載後資料庫備份會暫停，直到重新掛載。	{} is the backup directory. After unmounting, database backups pause until it is mounted again.	{} はバックアップ先です。アンマウントすると、再マウントするまで DB バックアップが停止します。	{}은(는) 백업 디렉터리입니다. 마운트를 해제하면 다시 마운트할 때까지 데이터베이스 백업이 중지됩니다.
+将卸载 {}，存储桶里的文件不受影响。	將卸載 {}，儲存桶裡的檔案不受影響。	{} will be unmounted. Files in the bucket are not affected.	{} をアンマウントします。バケット内のファイルには影響しません。	{}을(를) 마운트 해제합니다. 버킷의 파일에는 영향이 없습니다.
+卸载 {}？	卸載 {}？	Unmount {}?	{} をアンマウントしますか？	{}을(를) 마운트 해제할까요?
+一键用作备份目录	一鍵用作備份目錄	Use as backup directory	バックアップ先にする	백업 디렉터리로 사용
+把 {} 设为备份目录？	把 {} 設為備份目錄？	Make {} the backup directory?	{} をバックアップ先にしますか？	{}을(를) 백업 디렉터리로 지정할까요?
+之后数据库的手动备份和计划备份都会直接写入 {}（即存储桶 {}）。原有备份仍在 {}，不会自动搬移。	之後資料庫的手動備份和排程備份都會直接寫入 {}（即儲存桶 {}）。原有備份仍在 {}，不會自動搬移。	Manual and scheduled database backups will be written directly to {} (bucket {}). Existing backups stay in {} and are not moved.	以後、DB の手動・定期バックアップは {}（バケット {}）に直接書き込まれます。既存のバックアップは {} に残り、移動しません。	이후 데이터베이스 수동·예약 백업은 {}(버킷 {})에 직접 기록됩니다. 기존 백업은 {}에 그대로 있으며 옮기지 않습니다.
+设为备份目录	設為備份目錄	Set as backup directory	バックアップ先に設定	백업 디렉터리로 지정
+挂载	掛載	Mount	マウント	마운트
+测试连接	測試連線	Test connection	接続テスト	연결 테스트
+请先卸载再修改	請先卸載再修改	Unmount before editing	編集する前にアンマウントしてください	수정하기 전에 마운트를 해제하세요
+请先卸载，并且不能是当前的备份目录	請先卸載，並且不能是目前的備份目錄	Unmount first, and it must not be the current backup directory	先にアンマウントしてください。現在のバックアップ先は削除できません	먼저 마운트를 해제해야 하며 현재 백업 디렉터리일 수 없습니다
+删除 {}？	刪除 {}？	Delete {}?	{} を削除しますか？	{}을(를) 삭제할까요?
+只删除这里保存的配置和密钥，存储桶里的文件不受影响。	只刪除這裡儲存的設定和金鑰，儲存桶裡的檔案不受影響。	Only the saved settings and key are deleted. Files in the bucket are not affected.	ここに保存された設定とキーだけを削除します。バケット内のファイルには影響しません。	저장된 설정과 키만 삭제되며 버킷의 파일에는 영향이 없습니다.
+保存对象存储	儲存物件儲存	Save object storage	オブジェクトストレージを保存	오브젝트 스토리지 저장
+删除对象存储	刪除物件儲存	Delete object storage	オブジェクトストレージを削除	오브젝트 스토리지 삭제
+挂载对象存储	掛載物件儲存	Mount object storage	オブジェクトストレージをマウント	오브젝트 스토리지 마운트
+卸载对象存储	卸載物件儲存	Unmount object storage	オブジェクトストレージをアンマウント	오브젝트 스토리지 마운트 해제
+把阿里云 OSS、腾讯云 COS、华为云 OBS 挂载到服务器目录，可一键用作备份目录	把阿里雲 OSS、騰訊雲 COS、華為雲 OBS 掛載到伺服器目錄，可一鍵用作備份目錄	Mount Alibaba Cloud OSS, Tencent Cloud COS or Huawei Cloud OBS as a server directory; one click makes it the backup directory	Alibaba Cloud OSS・Tencent Cloud COS・Huawei Cloud OBS をサーバーのディレクトリにマウントし、ワンクリックでバックアップ先にできます	알리바바 클라우드 OSS, 텐센트 클라우드 COS, 화웨이 클라우드 OBS를 서버 디렉터리로 마운트하고 한 번에 백업 디렉터리로 쓸 수 있습니다
+这台服务器上的 opsd 版本过旧，请先升级服务端	這台伺服器上的 opsd 版本過舊，請先升級服務端	The opsd on this server is too old; upgrade the server first	このサーバーの opsd が古いため、先にサーバー側を更新してください	이 서버의 opsd 버전이 오래되었습니다. 먼저 서버를 업그레이드하세요
+打开目录	開啟目錄	Open folder	フォルダーを開く	폴더 열기
+双击打开目录	雙擊開啟目錄	Double-click to open the folder	ダブルクリックでフォルダーを開く	더블클릭하여 폴더 열기
+图片过大（{}），请下载后查看	圖片過大（{}），請下載後查看	The image is too large ({}); download it to view	画像が大きすぎます（{}）。ダウンロードして確認してください	이미지가 너무 큽니다({}). 다운로드해서 확인하세요
+无法预览此图片，格式不支持或文件已损坏	無法預覽此圖片，格式不支援或檔案已損毀	Cannot preview this image: unsupported format or corrupted file	この画像をプレビューできません。未対応の形式かファイルが壊れています	이 이미지를 미리 볼 수 없습니다. 지원하지 않는 형식이거나 파일이 손상되었습니다
+正在读取图片…	正在讀取圖片…	Loading image…	画像を読み込み中…	이미지를 읽는 중…
+{} × {} 像素	{} × {} 像素	{} × {} px	{} × {} ピクセル	{} × {} 픽셀
+适应窗口	適應視窗	Fit to window	ウィンドウに合わせる	창에 맞춤
+原始大小	原始大小	Actual size	原寸	원본 크기

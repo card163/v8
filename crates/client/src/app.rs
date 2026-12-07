@@ -35,6 +35,7 @@ pub enum Page {
     Software,
     Files,
     Assistant,
+    Cloud,
 }
 
 /// 可加载的数据区
@@ -61,6 +62,7 @@ pub enum Slot {
     Files,
     Trash,
     Settings,
+    Storage,
 }
 
 /// 收到响应后的处理方式
@@ -107,6 +109,8 @@ pub enum Tag {
     Ignore,
     /// 读取待编辑的文本文件
     FileText(String),
+    /// 图片预览的下一块数据
+    Image(String),
     FileSave(String),
     /// 目录大小
     FileSize(String),
@@ -635,6 +639,7 @@ impl Session {
             Slot::Files => self.views.files.request(),
             Slot::Trash => Request::TrashList,
             Slot::Settings => Request::SettingsGet,
+            Slot::Storage => Request::StorageList,
             Slot::Sites => Request::SiteList {
                 server: self.web_server,
             },
@@ -654,6 +659,12 @@ impl Session {
             .open(Some("files:transfers".into()), Content::Transfers);
     }
 
+    pub fn open_storage(&mut self) {
+        self.dock
+            .open(Some("files:storage".into()), Content::Storage);
+        self.reload(Slot::Storage);
+    }
+
     pub fn open_trash(&mut self) {
         self.dock.open(Some("files:trash".into()), Content::Trash);
         self.reload(Slot::Trash);
@@ -668,6 +679,25 @@ impl Session {
         if new {
             self.fetch_text(path);
         }
+    }
+
+    /// 打开图片预览面板；已打开时只切换过去
+    pub fn open_image(&mut self, path: String) {
+        let key = format!("image:{path}");
+        let new = self.dock.image_mut(&path).is_none();
+        let view = crate::ui::files::ImageView::new(path.clone());
+        self.dock.open(Some(key), Content::Image(Box::new(view)));
+        if new {
+            self.fetch_image(path, 0);
+        }
+    }
+
+    fn fetch_image(&mut self, path: String, offset: u64) {
+        let request = Request::FileDownload {
+            path: path.clone(),
+            offset,
+        };
+        self.send(request, Tag::Image(path));
     }
 
     pub fn fetch_text(&mut self, path: String) {
@@ -1239,6 +1269,13 @@ impl Session {
                             self.toast(ToastKind::Error, e);
                         }
                     }
+                    Tag::Image(path) => {
+                        if let Some(view) = self.dock.image_mut(&path) {
+                            view.failed(e);
+                        } else {
+                            self.toast(ToastKind::Error, e);
+                        }
+                    }
                     Tag::FileSave(path) => {
                         if let Some(editor) = self.dock.file_mut(&path) {
                             editor.failed(e.clone());
@@ -1333,6 +1370,17 @@ impl Session {
                     (response, self.dock.file_mut(&path))
                 {
                     editor.loaded(file);
+                }
+            }
+            Tag::Image(path) => {
+                if let Response::Chunk(chunk) = response {
+                    let next = self
+                        .dock
+                        .image_mut(&path)
+                        .and_then(|view| view.push(&chunk).then(|| view.received()));
+                    if let Some(offset) = next {
+                        self.fetch_image(path, offset);
+                    }
                 }
             }
             Tag::FileSave(path) => {
@@ -1489,6 +1537,11 @@ pub struct App {
     pub profiles: Vec<Profile>,
     pub vault: crate::vault::Vault,
     pub gate: VaultGate,
+    /// 云安全组：云账号、IP 守护与后台任务，不依赖某个服务器连接
+    pub cloud: crate::cloud::Hub,
+    pub cloud_view: ui::cloud::State,
+    /// 在登录页打开云安全组（连接服务器前先放行端口）
+    pub cloud_screen: bool,
     /// 登录页服务器列表下方的提示（导入导出结果）：是否成功与文字
     pub list_note: Option<(bool, String)>,
     /// 服务器列表里的头像纹理
@@ -1522,9 +1575,11 @@ impl App {
         ctx.set_theme(theme);
         let proxy = profiles::load_proxy();
         ops_client::proxy::set(proxy.clone());
+        let handle = runtime.handle().clone();
         let acp_proxy = std::sync::Arc::new(std::sync::Mutex::new(crate::acp_proxy::Host::new(
             runtime.handle().clone(),
         )));
+        let cloud = crate::cloud::Hub::new(handle, ctx.clone());
         let mut app = App {
             runtime,
             ctx,
@@ -1537,6 +1592,9 @@ impl App {
                 focus: true,
                 ..Default::default()
             },
+            cloud,
+            cloud_view: ui::cloud::State::default(),
+            cloud_screen: false,
             list_note: None,
             profile_icons: HashMap::new(),
             theme,
@@ -1682,6 +1740,7 @@ impl App {
     pub fn reset_vault(&mut self) {
         match self.vault.reset() {
             Ok(()) => {
+                self.cloud.forget();
                 self.gate = VaultGate {
                     focus: true,
                     ..Default::default()
@@ -1874,7 +1933,31 @@ impl App {
         }
     }
 
+    /// 取回云安全组后台任务的结果，把需要提醒的转成通知
+    fn poll_cloud(&mut self) {
+        self.cloud.poll();
+        self.cloud.flush(&mut self.vault);
+        let notes = std::mem::take(&mut self.cloud.notes);
+        let Some(s) = self.session.as_mut() else {
+            // 还没有连接服务器：先留着，登录后再提示
+            self.cloud.notes = notes;
+            return;
+        };
+        for note in notes {
+            let kind = match note.level {
+                crate::cloud::Level::Success => ToastKind::Success,
+                crate::cloud::Level::Warning => ToastKind::Warning,
+                crate::cloud::Level::Error => ToastKind::Error,
+            };
+            s.toast(kind, note.text);
+            if let Some(n) = s.notices.last_mut() {
+                n.server = tr("云安全组").into();
+            }
+        }
+    }
+
     fn poll(&mut self) {
+        self.poll_cloud();
         while let Ok(message) = self.rx.try_recv() {
             match message {
                 Message::Probed { address, result } => {
@@ -1911,7 +1994,7 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        self.fit_window(self.session.is_none());
+        self.fit_window(self.session.is_none() && !self.cloud_screen);
         // macOS 最大化动画结束后，渲染表面偶尔还停在旧尺寸，画面被拉伸；
         // 尺寸变化后的一小段时间内低频补绘（动画期间的帧由系统的缩放事件驱动，不额外加帧），让表面追上窗口
         let (size, now) = ui.ctx().input(|i| (i.content_rect().size(), i.time));
@@ -1925,6 +2008,9 @@ impl eframe::App for App {
         }
         if self.session.is_some() {
             ui::main_screen(self, ui);
+        } else if self.cloud_screen {
+            ui::cloud::standalone(self, ui);
+            ui::login::vault_gate(self, ui.ctx());
         } else {
             ui::login::show(self, ui);
             ui::login::vault_gate(self, ui.ctx());
