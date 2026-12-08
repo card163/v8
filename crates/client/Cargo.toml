@@ -13,7 +13,7 @@ eframe = "0.37.0"
 egui_extras = "0.37"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
 pulldown-cmark = { version = "0.13", default-features = false }
-ops-proto = { version = "0.1.0", path = "../proto" }
+ops-proto = { version = "0.2.0", path = "../proto" }
 rfd = "0.18.0"
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "logging"] }
 serde = "1.0.229"
