@@ -88,6 +88,8 @@ struct Outcome {
     language: Option<Lang>,
     logout: bool,
     notices: bool,
+    upgrade: bool,
+    client_update: bool,
     proxy: Option<ProxySettings>,
 }
 
@@ -139,12 +141,18 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         content(s, ui, theme, &proxy, &mut out);
         escape || ui.input(|i| i.viewport().close_requested())
     });
-    if out.logout || out.notices {
+    if out.logout || out.notices || out.upgrade || out.client_update {
         // 确认框与面板在主窗口中
         ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Focus);
     }
     if out.notices {
         s.open_notices();
+    }
+    if out.upgrade {
+        s.open_upgrade();
+    }
+    if out.client_update {
+        s.open_client_update();
     }
     if out.logout {
         super::shell::request_logout(s);
@@ -272,7 +280,7 @@ fn content(
                         Tab::Network => network::show(s, ui, proxy, out),
                         Tab::Agents => agents::show(s, ui),
                         Tab::Shortcuts => shortcuts(ui),
-                        Tab::About => about(s, ui),
+                        Tab::About => about(s, ui, out),
                     }
                 });
         });
@@ -525,17 +533,39 @@ fn shortcuts(ui: &mut Ui) {
     }
 }
 
-fn about(s: &Session, ui: &mut Ui) {
+fn about(s: &Session, ui: &mut Ui, out: &mut Outcome) {
     heading(ui, tr("关于 V8"));
     let protocol = ops_proto::PROTOCOL_VERSION.to_string();
     row(ui, tr("客户端版本"), "", |ui| {
-        value(ui, env!("CARGO_PKG_VERSION"))
+        // 点击检查并更新客户端
+        let version = ui
+            .add(
+                egui::Button::new(
+                    RichText::new(env!("CARGO_PKG_VERSION")).color(palette(ui).muted),
+                )
+                .frame(false),
+            )
+            .on_hover_text(tr("点击检查客户端更新"))
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        if version.clicked() {
+            out.client_update = true;
+        }
     });
     row(ui, tr("通信协议版本"), "", |ui| value(ui, &protocol));
     row(ui, tr("服务器地址"), "", |ui| value(ui, &s.address));
     if let Some(info) = s.system() {
         row(ui, tr("服务端版本"), "", |ui| {
-            value(ui, &info.server_version)
+            // 点击检查并升级服务端
+            let version = ui
+                .add(
+                    egui::Button::new(RichText::new(&info.server_version).color(palette(ui).muted))
+                        .frame(false),
+                )
+                .on_hover_text(tr("点击检查服务端更新"))
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            if version.clicked() {
+                out.upgrade = true;
+            }
         });
         row(ui, tr("服务器系统"), "", |ui| value(ui, &info.os));
         row(ui, tr("内核版本"), "", |ui| value(ui, &info.kernel));

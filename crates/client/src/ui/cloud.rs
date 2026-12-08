@@ -1090,7 +1090,13 @@ fn forms(cloud: &mut Hub, st: &mut State, ctx: &egui::Context) {
         }
         Form::Rule(mut f) => {
             let caps = cloud.account().map(|a| a.provider.caps());
-            let my_ip = cloud.status.ip.clone();
+            let my_ip = match &cloud.local_ip {
+                Some(Ok(ip)) => Some(ip.clone()),
+                _ => cloud.status.ip.clone(),
+            };
+            let detect_failed = matches!(cloud.local_ip, Some(Err(_))) && my_ip.is_none();
+            let detecting = cloud.detecting;
+            let mut detect = my_ip.is_none() && !detecting && !detect_failed;
             let mut choice = None;
             let m = egui::Modal::new(egui::Id::NULL.with("cloud_rule"))
                 .frame(frame)
@@ -1123,9 +1129,21 @@ fn forms(cloud: &mut Hub, st: &mut State, ctx: &egui::Context) {
                             f.protocol = "TCP";
                             f.ports = "7810/7810".into();
                         }
-                        if let Some(ip) = &my_ip {
-                            if widgets::button(ui, &tf!("本机 {}", ip)) {
-                                f.cidr = format!("{ip}/32");
+                        match &my_ip {
+                            Some(ip) => {
+                                if widgets::button(ui, &tf!("本机公网 IP {}", ip)) {
+                                    f.cidr = format!("{ip}/32");
+                                }
+                            }
+                            None if detecting => {
+                                ui.spinner();
+                                widgets::muted(ui, tr("正在检测本机公网 IP…"));
+                            }
+                            None => {
+                                if widgets::button(ui, tr("本机公网 IP（检测失败，重试）"))
+                                {
+                                    detect = true;
+                                }
                             }
                         }
                         if widgets::button(ui, tr("所有 IPv4")) {
@@ -1161,6 +1179,9 @@ fn forms(cloud: &mut Hub, st: &mut State, ctx: &egui::Context) {
                 });
             if m.should_close() {
                 choice = Some(false);
+            }
+            if detect {
+                cloud.detect_local_ip();
             }
             match choice {
                 Some(true) => {

@@ -27,7 +27,9 @@ pub(super) fn texture(
     ctx: &egui::Context,
     p: &Profile,
 ) -> Option<egui::TextureHandle> {
-    let entry = cache.entry(key(p)).or_insert_with(|| {
+    // 头像变更后换一个缓存键，旧纹理随之作废
+    let cache_key = format!("{}\n{}", key(p), crate::avatar::generation());
+    let entry = cache.entry(cache_key).or_insert_with(|| {
         let image = crate::avatar::load(&p.address, &p.username)?;
         Some(ctx.load_texture(
             format!("switcher:{}", key(p)),

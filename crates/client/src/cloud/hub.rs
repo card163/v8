@@ -130,6 +130,9 @@ pub struct Hub {
     /// 待显示为通知的结果，由主界面取走
     pub notes: Vec<Note>,
     pub status: Status,
+    /// 本机公网 IP（添加规则时一键填入）：None 为未检测
+    pub local_ip: Option<Result<String, String>>,
+    pub detecting: bool,
     /// 持续未放行时上次提醒的时刻
     notified: HashMap<String, Instant>,
     /// 当前连接的服务器地址
@@ -164,6 +167,8 @@ impl Hub {
             result: None,
             notes: Vec::new(),
             status: Status::default(),
+            local_ip: None,
+            detecting: false,
             notified: HashMap::new(),
             server: None,
             pending: None,
@@ -802,6 +807,27 @@ impl Hub {
             });
         }
         self.touch();
+    }
+
+    /// 检测本机公网 IP（直连，不走代理）
+    pub fn detect_local_ip(&mut self) {
+        if self.detecting {
+            return;
+        }
+        self.detecting = true;
+        let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
+        self.handle.spawn(async move {
+            let result = match guard::build_client(false) {
+                Ok(http) => guard::detect_ip(&http).await.map(|ip| ip.to_string()),
+                Err(e) => Err(e),
+            }
+            .map_err(|e| format!("{e:#}"));
+            let _ = tx.send(Box::new(move |h: &mut Hub| {
+                h.detecting = false;
+                h.local_ip = Some(result);
+            }));
+            ctx.request_repaint();
+        });
     }
 
     /// 立即检测一次

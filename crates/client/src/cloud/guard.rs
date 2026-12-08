@@ -63,9 +63,14 @@ pub struct Status {
 /// 云接口跟随客户端里设置的本机代理；公网 IP 检测始终直连，
 /// 这样测到的是本机真实出口，而不是代理的出口。
 pub fn build_client(via_proxy: bool) -> Result<reqwest::Client> {
+    build_client_timeout(via_proxy, Duration::from_secs(30))
+}
+
+/// 同 [`build_client`]，可指定整个请求的超时（下载大文件时需要更长）
+pub fn build_client_timeout(via_proxy: bool, timeout: Duration) -> Result<reqwest::Client> {
     let mut b = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(30))
+        .timeout(timeout)
         // 不复用空闲连接：休眠唤醒、切换网络或代理后，旧连接可能仍走旧线路
         .pool_max_idle_per_host(0)
         .no_proxy();

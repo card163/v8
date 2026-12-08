@@ -8,6 +8,14 @@ use image::RgbaImage;
 use ops_client::i18n::tr;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// 头像每次保存或移除后加一，供各处纹理缓存判断是否过期
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+pub fn generation() -> u64 {
+    GENERATION.load(Ordering::Relaxed)
+}
 
 /// 保存的边长上限（像素）
 const SIZE: u32 = 256;
@@ -71,6 +79,7 @@ pub fn save(address: &str, username: &str, source: &Path) -> Result<ColorImage> 
         .save_with_format(&tmp, image::ImageFormat::Png)
         .context(tr("无法保存头像"))?;
     std::fs::rename(&tmp, &path)?;
+    GENERATION.fetch_add(1, Ordering::Relaxed);
     Ok(color_image(&cropped))
 }
 
@@ -78,6 +87,7 @@ pub fn remove(address: &str, username: &str) {
     if let Ok(path) = file(address, username) {
         let _ = std::fs::remove_file(path);
     }
+    GENERATION.fetch_add(1, Ordering::Relaxed);
 }
 
 #[cfg(test)]

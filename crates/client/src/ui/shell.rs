@@ -55,9 +55,18 @@ fn statusbar(s: &mut Session, ui: &mut Ui) {
             ui.horizontal(|ui| {
                 ui.spacing_mut().interact_size.y = 22.0;
                 let p = palette(ui);
-                let who = match s.name.trim() {
-                    "" => format!("{}@{}", s.username, s.address),
-                    name => format!("{name} · {}@{}", s.username, s.address),
+                let account = format!("{}@{}", s.username, s.address);
+                // 分组 / 名称 · 账号，没有的部分省略
+                let label = match (s.group.trim(), s.name.trim()) {
+                    ("", "") => String::new(),
+                    ("", name) => name.to_string(),
+                    (group, "") => group.to_string(),
+                    (group, name) => format!("{group} / {name}"),
+                };
+                let who = if label.is_empty() {
+                    account
+                } else {
+                    format!("{label} · {account}")
                 };
                 if chip(ui, p.ok, &who)
                     .on_hover_text(tr("查看连接信息与账户设置"))
@@ -102,11 +111,17 @@ fn statusbar(s: &mut Session, ui: &mut Ui) {
                         ui.add_space(10.0);
                     }
                     if let Some(info) = s.system() {
-                        ui.label(
-                            RichText::new(tf!("服务端 {}", info.server_version))
-                                .small()
-                                .color(p.muted),
-                        );
+                        let text = RichText::new(tf!("服务端 {}", info.server_version))
+                            .small()
+                            .color(p.muted);
+                        // 点击检查并升级服务端
+                        let version = ui
+                            .add(egui::Button::new(text).frame(false))
+                            .on_hover_text(tr("点击检查服务端更新"))
+                            .on_hover_cursor(egui::CursorIcon::PointingHand);
+                        if version.clicked() {
+                            s.open_upgrade();
+                        }
                     }
                 });
             });
@@ -375,6 +390,8 @@ pub fn main_screen(app: &mut App, ui: &mut Ui) {
     }
     super::picker::show(s, ui, false);
     confirm_dialog(s, &ctx);
+    super::upgrade::dialog(s, &ctx);
+    super::upgrade::client_dialog(s, &ctx);
     toasts(s, &ctx);
     super::settings::show(app, &ctx);
     // 云安全组页需要总密码时在这里弹出输入框

@@ -8,6 +8,7 @@ mod agents;
 mod app;
 mod assistant;
 mod avatar;
+mod client_update;
 mod cloud;
 mod fonts;
 mod history;
@@ -17,6 +18,7 @@ mod panes;
 mod profiles;
 mod transfer;
 mod ui;
+mod upgrade;
 mod vault;
 
 use eframe::egui;

@@ -105,6 +105,8 @@ pub enum Tag {
     TaskLog,
     /// 上传或下载的一个数据块
     Transfer(u64),
+    /// 在线升级服务端的某一步
+    Upgrade(crate::upgrade::Step),
     /// 不关心结果
     Ignore,
     /// 读取待编辑的文本文件
@@ -380,9 +382,15 @@ pub struct Session {
     pub username: String,
     /// 服务器名称与色标，用于没有头像时的图标
     pub name: String,
+    /// 服务器所属分组（可为空）
+    pub group: String,
     pub color: u8,
     /// 账户头像（裁剪后的图片）与它的纹理
     pub assistant: crate::assistant::Assistant,
+    /// 在线升级服务端
+    pub upgrade: crate::upgrade::Upgrade,
+    /// 客户端在线更新
+    pub client_update: crate::client_update::ClientUpdate,
     /// ACP 代理服务：把本机 agent 提供给其他客户端
     pub acp_proxy: crate::acp_proxy::Shared,
     pub avatar: Option<egui::ColorImage>,
@@ -437,8 +445,11 @@ impl Session {
             address: profile.address.clone(),
             username: profile.username.clone(),
             name: profile.name.clone(),
+            group: profile.group.clone(),
             color: profile.color,
             assistant: crate::assistant::Assistant::new(),
+            upgrade: crate::upgrade::Upgrade::new(),
+            client_update: crate::client_update::ClientUpdate::new(),
             acp_proxy,
             avatar: crate::avatar::load(&profile.address, &profile.username),
             avatar_texture: None,
@@ -1221,6 +1232,10 @@ impl Session {
             self.assistant_reply(ticket, result);
             return;
         }
+        if let Tag::Upgrade(step) = tag {
+            self.upgrade_replied(step, result);
+            return;
+        }
         let response = match result {
             Ok(r) => r,
             Err(e) => {
@@ -1364,7 +1379,7 @@ impl Session {
                 };
                 self.transfer_replied(id, chunk);
             }
-            Tag::Ignore => {}
+            Tag::Ignore | Tag::Upgrade(_) => {}
             Tag::FileText(path) => {
                 if let (Response::TextFile(file), Some(editor)) =
                     (response, self.dock.file_mut(&path))
@@ -1900,6 +1915,12 @@ impl App {
         session
             .assistant
             .attach(self.runtime.handle().clone(), self.ctx.clone());
+        session
+            .upgrade
+            .attach(self.runtime.handle().clone(), self.ctx.clone());
+        session
+            .client_update
+            .attach(self.runtime.handle().clone(), self.ctx.clone());
         profiles::remember(&mut self.profiles, profile);
         if let Err(e) = profiles::save(&self.profiles) {
             session.toast(ToastKind::Error, tf!("无法保存连接记录: {}", e));
@@ -1922,6 +1943,7 @@ impl App {
             (Some(s), Event::Reply { id, result }) => s.handle(id, result),
             (Some(s), Event::Closed(reason)) => {
                 let lost = s.unsaved();
+                let reason = s.upgrade_closed_message().unwrap_or(reason);
                 let note = if lost {
                     tr("\n未保存或未提交的内容已丢失。")
                 } else {
