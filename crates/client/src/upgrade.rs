@@ -255,7 +255,13 @@ rm -f {REMOTE_PACKAGE}
 chmod +x "$D/opsd" "$D/install.sh"
 "$D/opsd" --version | grep -q '{version}' || {{ echo "新版本程序无法在本机运行或版本不符"; exit 1; }}
 if [ -d /run/systemd/system ] && command -v systemd-run >/dev/null 2>&1; then
-  systemd-run --quiet --no-block --collect --unit="opsd-upgrade-$(date +%s)" sh -c "sleep 3; cd $D && ./install.sh > $D/install.log 2>&1"
+  # 旧版 systemd（如 CentOS 7 的 219）不认识 --collect / --no-block，依次降级重试
+  U="opsd-upgrade-$(date +%s)"
+  J="sleep 3; cd $D && ./install.sh > $D/install.log 2>&1"
+  systemd-run --no-block --collect --unit="$U" sh -c "$J" >/dev/null 2>&1 \
+    || systemd-run --no-block --unit="$U" sh -c "$J" >/dev/null 2>&1 \
+    || systemd-run --unit="$U" sh -c "$J" >/dev/null 2>&1 \
+    || {{ echo "systemd-run 启动安装脚本失败"; exit 1; }}
   echo {STARTED}
 else
   cd "$D" && ./install.sh --no-service
@@ -327,7 +333,7 @@ impl Session {
         self.upgrade.phase = Phase::Arch;
         self.send(
             Request::ExecRun {
-                command: "uname -m".into(),
+                command: "uname -m 2>/dev/null".into(),
                 cwd: None,
                 timeout_secs: 15,
             },
@@ -366,12 +372,14 @@ impl Session {
         };
         match (step, response) {
             (Step::Arch, Response::Exec(out)) => {
-                let arch = match out.output.trim() {
-                    "x86_64" | "amd64" => "x86_64",
-                    "aarch64" | "arm64" => "aarch64",
-                    other => {
-                        return self.upgrade_failed(tf!("不支持的服务器架构: {}", other));
-                    }
+                // 登录 shell 可能在输出里混入 locale 之类的警告，只认识别得出的那一行
+                let arch = out.output.lines().find_map(|l| match l.trim() {
+                    "x86_64" | "amd64" => Some("x86_64"),
+                    "aarch64" | "arm64" => Some("aarch64"),
+                    _ => None,
+                });
+                let Some(arch) = arch else {
+                    return self.upgrade_failed(tf!("不支持的服务器架构: {}", out.output.trim()));
                 };
                 self.upgrade.phase = Phase::Downloading;
                 let version = self.upgrade.target.clone();
