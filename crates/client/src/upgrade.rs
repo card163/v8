@@ -66,7 +66,7 @@ pub enum Step {
 }
 
 enum Msg {
-    Latest(Result<String, String>),
+    Latest(Result<Release, String>),
     Package(Result<Vec<u8>, String>),
 }
 
@@ -74,6 +74,7 @@ pub struct Upgrade {
     pub open: bool,
     pub phase: Phase,
     pub latest: String,
+    assets: Vec<Asset>,
     /// 升级到的版本，连接因重启断开后用于提示
     pub target: String,
     package: Vec<u8>,
@@ -90,6 +91,7 @@ impl Upgrade {
             open: false,
             phase: Phase::Idle,
             latest: String::new(),
+            assets: Vec::new(),
             target: String::new(),
             package: Vec::new(),
             tx,
@@ -155,8 +157,32 @@ pub struct Release {
     pub assets: Vec<Asset>,
 }
 
-pub async fn fetch_release() -> Result<Release, String> {
-    let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
+/// 服务端与客户端独立发版：标签分别为 `server-vX.Y.Z` 与 `client-vX.Y.Z`；
+/// 早期不带前缀的 `vX.Y.Z` 同时包含两者
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Server,
+    Client,
+}
+
+impl Kind {
+    /// 标签对应的版本号；不属于该组件的标签返回 `None`
+    fn version_of(self, tag: &str) -> Option<&str> {
+        let prefix = match self {
+            Kind::Server => "server-v",
+            Kind::Client => "client-v",
+        };
+        let version = tag.strip_prefix(prefix).or_else(|| {
+            tag.strip_prefix('v')
+                .filter(|v| v.starts_with(|c: char| c.is_ascii_digit()))
+        })?;
+        parse_version(version).map(|_| version)
+    }
+}
+
+/// 该组件的最新 Release（跳过草稿与预发布，按版本号而不是发布时间比较）
+pub async fn fetch_release(kind: Kind) -> Result<Release, String> {
+    let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=50");
     let reply = http()?
         .get(url)
         .header("User-Agent", "v8-client")
@@ -171,13 +197,27 @@ pub async fn fetch_release() -> Result<Release, String> {
         .json()
         .await
         .map_err(|e| tf!("无法解析最新版本信息: {}", e))?;
-    let tag = json["tag_name"].as_str().unwrap_or_default();
-    let version = tag.trim_start_matches('v');
-    if parse_version(version).is_none() {
-        return Err(tr("最新版本号格式异常").into());
-    }
     let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_string();
-    let assets = json["assets"]
+    let mut best: Option<(Vec<u64>, &serde_json::Value, String)> = None;
+    for item in json.as_array().into_iter().flatten() {
+        if item["draft"].as_bool() == Some(true) || item["prerelease"].as_bool() == Some(true) {
+            continue;
+        }
+        let tag = text(&item["tag_name"]);
+        let Some(version) = kind.version_of(&tag) else {
+            continue;
+        };
+        let Some(key) = parse_version(version) else {
+            continue;
+        };
+        if best.as_ref().is_none_or(|(k, _, _)| key > *k) {
+            best = Some((key, item, version.to_string()));
+        }
+    }
+    let Some((_, item, version)) = best else {
+        return Err(tr("没有找到可用的发布版本").into());
+    };
+    let assets = item["assets"]
         .as_array()
         .map(|list| {
             list.iter()
@@ -189,14 +229,7 @@ pub async fn fetch_release() -> Result<Release, String> {
                 .collect()
         })
         .unwrap_or_default();
-    Ok(Release {
-        version: version.to_string(),
-        assets,
-    })
-}
-
-async fn fetch_latest() -> Result<String, String> {
-    fetch_release().await.map(|r| r.version)
+    Ok(Release { version, assets })
 }
 
 pub async fn get_bytes(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, String> {
@@ -216,21 +249,17 @@ pub async fn get_bytes(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, S
         .map_err(|e| tf!("下载失败: {}", e))
 }
 
-/// 下载安装包并校验 sha256
-async fn download(version: String, arch: &'static str) -> Result<Vec<u8>, String> {
-    let name = format!("opsd-{version}-linux-{arch}.tar.gz");
-    let base = format!("https://github.com/{REPO}/releases/download/v{version}/{name}");
-    let client = http()?;
-    let sum = get_bytes(&client, &format!("{base}.sha256")).await?;
-    let expected = String::from_utf8_lossy(&sum)
-        .split_whitespace()
-        .next()
+/// 下载 Release 里的文件，按 GitHub 给出的 sha256 校验
+pub async fn download_verified(asset: Asset) -> Result<Vec<u8>, String> {
+    let expected = asset
+        .digest
+        .strip_prefix("sha256:")
         .unwrap_or_default()
         .to_ascii_lowercase();
-    if expected.len() != 64 || !expected.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(tr("校验文件格式异常").into());
+    if expected.len() != 64 {
+        return Err(tr("缺少安装包的校验信息，已放弃升级").into());
     }
-    let data = get_bytes(&client, &base).await?;
+    let data = get_bytes(&http()?, &asset.url).await?;
     let actual: String = Sha256::digest(&data)
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -286,14 +315,15 @@ impl Session {
         }
         self.upgrade.phase = Phase::Checking;
         self.upgrade
-            .background(async { Msg::Latest(fetch_latest().await) });
+            .background(async { Msg::Latest(fetch_release(Kind::Server).await) });
     }
 
     /// 取回后台任务的结果，推进升级流程
     pub fn poll_upgrade(&mut self) {
         while let Ok(msg) = self.upgrade.rx.try_recv() {
             match msg {
-                Msg::Latest(Ok(version)) => {
+                Msg::Latest(Ok(Release { version, assets })) => {
+                    self.upgrade.assets = assets;
                     let current = self
                         .system()
                         .map(|i| i.server_version.clone())
@@ -382,9 +412,14 @@ impl Session {
                     return self.upgrade_failed(tf!("不支持的服务器架构: {}", out.output.trim()));
                 };
                 self.upgrade.phase = Phase::Downloading;
-                let version = self.upgrade.target.clone();
+                let name = format!("opsd-{}-linux-{arch}.tar.gz", self.upgrade.target);
+                let Some(asset) = self.upgrade.assets.iter().find(|a| a.name == name).cloned()
+                else {
+                    return self
+                        .upgrade_failed(tf!("最新版本没有适合该服务器的安装包（{}）", name));
+                };
                 self.upgrade
-                    .background(async move { Msg::Package(download(version, arch).await) });
+                    .background(async move { Msg::Package(download_verified(asset).await) });
             }
             (Step::Chunk, _) => {
                 let total = self.upgrade.package.len();
@@ -448,6 +483,18 @@ mod tests {
         assert!(!newer("0.1.9", "0.1.9"));
         assert!(!newer("0.1.8", "0.1.9"));
         assert!(!newer("garbage", "0.1.9"));
+    }
+
+    #[test]
+    fn release_tags_belong_to_one_component() {
+        assert_eq!(Kind::Server.version_of("server-v0.2.1"), Some("0.2.1"));
+        assert_eq!(Kind::Client.version_of("server-v0.2.1"), None);
+        assert_eq!(Kind::Client.version_of("client-v0.3.0"), Some("0.3.0"));
+        assert_eq!(Kind::Server.version_of("client-v0.3.0"), None);
+        // 早期的统一版本两者都算
+        assert_eq!(Kind::Server.version_of("v0.2.0"), Some("0.2.0"));
+        assert_eq!(Kind::Client.version_of("v0.2.0"), Some("0.2.0"));
+        assert_eq!(Kind::Server.version_of("nightly"), None);
     }
 
     #[test]

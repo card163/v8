@@ -35,6 +35,8 @@ jobs:
 
   server:
     needs: test
+    # client-v* 标签只发布客户端，不构建服务端
+    if: ${{ !startsWith(github.ref, 'refs/tags/client-v') }}
     strategy:
       matrix:
         include:
@@ -54,6 +56,8 @@ jobs:
   # Windows 客户端
   client:
     needs: test
+    # server-v* 标签只发布服务端，不构建客户端
+    if: ${{ !startsWith(github.ref, 'refs/tags/server-v') }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -77,6 +81,7 @@ jobs:
   # 没有配置证书时（例如来自 fork 的 PR）只做临时签名，产物仅供本机测试。
   macos:
     needs: test
+    if: ${{ !startsWith(github.ref, 'refs/tags/server-v') }}
     strategy:
       matrix:
         include:
@@ -155,9 +160,12 @@ jobs:
           name: V8-macos-${{ matrix.arch }}
           path: dist/*.dmg
 
-  # 推送 v* 标签时把安装包发布到 GitHub Release
+  # 推送标签时把安装包发布到 GitHub Release（用 scripts/release.sh 打标签）：
+  #   server-vX.Y.Z  只含服务端安装包
+  #   client-vX.Y.Z  只含客户端安装包
+  #   vX.Y.Z         早期的统一版本，两者都含
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ startsWith(github.ref, 'refs/tags/') && !cancelled() && !failure() }}
     needs: [server, client, macos]
     runs-on: ubuntu-latest
     permissions:
@@ -170,5 +178,6 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          ls -l artifacts
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" --generate-notes artifacts/*

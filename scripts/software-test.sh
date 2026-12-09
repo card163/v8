@@ -11,7 +11,7 @@ case "$(docker version --format '{{.Server.Arch}}')" in
     amd64) ARCH=x86_64 ;;
     *) ARCH=aarch64 ;;
 esac
-VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/Cargo.toml" | head -1)
+VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/crates/server/Cargo.toml" | head -1)
 PKG="$ROOT/dist/opsd-$VERSION-linux-$ARCH"
 [ -x "$PKG/opsd" ] || { echo "请先运行 scripts/build-server.sh $ARCH" >&2; exit 1; }
 

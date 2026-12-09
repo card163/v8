@@ -11,7 +11,7 @@
 set -eu
 
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/Cargo.toml" | head -1)
+VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/crates/client/Cargo.toml" | head -1)
 IDENTITY=${CODESIGN_IDENTITY:--}
 
 cd "$ROOT"

@@ -1472,7 +1472,6 @@ HMAC 可接受任意长度密钥	HMAC 可接受任意長度金鑰	HMAC accepts k
 最新版本号格式异常	最新版本號格式異常	Unexpected latest version format	最新バージョン番号の形式が不正です	최신 버전 번호 형식이 올바르지 않습니다
 下载失败: {}	下載失敗: {}	Download failed: {}	ダウンロードに失敗しました: {}	다운로드 실패: {}
 下载失败（HTTP {}）	下載失敗（HTTP {}）	Download failed (HTTP {})	ダウンロードに失敗しました（HTTP {}）	다운로드 실패 (HTTP {})
-校验文件格式异常	校驗檔案格式異常	Unexpected checksum file format	チェックサムファイルの形式が不正です	체크섬 파일 형식이 올바르지 않습니다
 安装包校验失败（sha256 不一致），已放弃升级	安裝包校驗失敗（sha256 不一致），已放棄升級	Package verification failed (sha256 mismatch); upgrade aborted	パッケージの検証に失敗しました（sha256 不一致）。アップグレードを中止しました	패키지 검증 실패 (sha256 불일치). 업그레이드를 중단했습니다
 服务器已关闭命令执行（配置项 allow_exec），无法在线升级	伺服器已關閉命令執行（設定項 allow_exec），無法線上升級	Command execution is disabled on the server (allow_exec); online upgrade is unavailable	サーバーでコマンド実行が無効です（allow_exec）。オンラインアップグレードはできません	서버에서 명령 실행이 꺼져 있어(allow_exec) 온라인 업그레이드를 할 수 없습니다
 服务端不支持文件上传，无法在线升级	服務端不支援檔案上傳，無法線上升級	The server does not support file upload; online upgrade is unavailable	サーバーがファイルアップロードに対応していないため、オンラインアップグレードできません	서버가 파일 업로드를 지원하지 않아 온라인 업그레이드를 할 수 없습니다
@@ -1484,8 +1483,6 @@ HMAC 可接受任意长度密钥	HMAC 可接受任意長度金鑰	HMAC accepts k
 已是最新版本	已是最新版本	Up to date	最新バージョンです	최신 버전입니다
 将从 GitHub 下载安装包，校验后上传到服务器并重启服务端。	將從 GitHub 下載安裝包，校驗後上傳到伺服器並重啟服務端。	The package is downloaded from GitHub, verified, uploaded to the server, and the server is restarted.	GitHub からパッケージをダウンロードして検証し、サーバーにアップロードしてサーバーを再起動します。	GitHub에서 설치 패키지를 내려받아 검증한 뒤 서버에 업로드하고 서버를 다시 시작합니다.
 配置、证书和账号会保留；重启期间连接会断开，需要重新登录。	設定、憑證和帳號會保留；重啟期間連線會中斷，需要重新登入。	Configuration, certificates and accounts are kept; the connection drops during the restart and you will need to sign in again.	設定・証明書・アカウントは保持されます。再起動中は接続が切断されるため、再ログインが必要です。	설정, 인증서, 계정은 유지되며 재시작 중에는 연결이 끊어지므로 다시 로그인해야 합니다.
-缺少安装包的校验信息，已放弃更新	缺少安裝包的校驗資訊，已放棄更新	Missing checksum for the package; update aborted	パッケージのチェックサムがないため、更新を中止しました	패키지 체크섬이 없어 업데이트를 중단했습니다
-安装包校验失败（sha256 不一致），已放弃更新	安裝包校驗失敗（sha256 不一致），已放棄更新	Package verification failed (sha256 mismatch); update aborted	パッケージの検証に失敗しました（sha256 不一致）。更新を中止しました	패키지 검증 실패 (sha256 불일치). 업데이트를 중단했습니다
 无法写入临时目录: {}	無法寫入暫存目錄: {}	Cannot write to the temporary directory: {}	一時ディレクトリに書き込めません: {}	임시 폴더에 쓸 수 없습니다: {}
 当前不是从 V8.app 运行的，无法自动更新	目前不是從 V8.app 執行的，無法自動更新	Not running from V8.app; cannot update automatically	V8.app から実行されていないため、自動更新できません	V8.app에서 실행 중이 아니어서 자동 업데이트할 수 없습니다
 无法确定安装位置	無法確定安裝位置	Cannot determine the install location	インストール場所を特定できません	설치 위치를 확인할 수 없습니다
@@ -1503,3 +1500,6 @@ HMAC 可接受任意长度密钥	HMAC 可接受任意長度金鑰	HMAC accepts k
 更新会关闭当前窗口并自动重新打开，需要重新登录服务器。	更新會關閉目前視窗並自動重新開啟，需要重新登入伺服器。	The window closes and reopens automatically; you will need to sign in to the server again.	ウィンドウが閉じて自動的に開き直します。サーバーへの再ログインが必要です。	창이 닫혔다가 자동으로 다시 열리며 서버에 다시 로그인해야 합니다.
 下载 {}	下載 {}	Download {}	{} をダウンロード	{} 다운로드
 重启并更新	重啟並更新	Restart and update	再起動して更新	다시 시작하고 업데이트
+没有找到可用的发布版本	沒有找到可用的發佈版本	No published release found	利用可能なリリースが見つかりません	사용 가능한 릴리스를 찾을 수 없습니다
+缺少安装包的校验信息，已放弃升级	缺少安裝包的校驗資訊，已放棄升級	Missing checksum for the package; upgrade aborted	パッケージのチェックサムがないため、アップグレードを中止しました	패키지 체크섬이 없어 업그레이드를 중단했습니다
+最新版本没有适合该服务器的安装包（{}）	最新版本沒有適合該伺服器的安裝包（{}）	The latest release has no package for this server ({})	最新リリースにこのサーバー用のパッケージがありません（{}）	최신 릴리스에 이 서버용 패키지가 없습니다 ({})

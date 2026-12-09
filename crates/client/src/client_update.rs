@@ -9,7 +9,6 @@ use crate::app::Session;
 use crate::upgrade::{self, Asset};
 use ops_client::i18n::tr;
 use ops_client::tf;
-use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
 
@@ -94,27 +93,12 @@ impl ClientUpdate {
 }
 
 async fn download(asset: Asset, version: String) -> Result<PathBuf, String> {
-    let expected = asset
-        .digest
-        .strip_prefix("sha256:")
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    if expected.len() != 64 {
-        return Err(tr("缺少安装包的校验信息，已放弃更新").into());
-    }
-    let client = upgrade::http()?;
-    let data = upgrade::get_bytes(&client, &asset.url).await?;
-    let actual: String = Sha256::digest(&data)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    if actual != expected {
-        return Err(tr("安装包校验失败（sha256 不一致），已放弃更新").into());
-    }
+    let name = asset.name.clone();
+    let data = upgrade::download_verified(asset).await?;
     let dir = std::env::temp_dir().join(format!("v8-update-{version}"));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).map_err(|e| tf!("无法写入临时目录: {}", e))?;
-    let path = dir.join(&asset.name);
+    let path = dir.join(name);
     std::fs::write(&path, &data).map_err(|e| tf!("无法写入临时目录: {}", e))?;
     Ok(path)
 }
@@ -223,8 +207,9 @@ impl Session {
             return;
         }
         self.client_update.phase = Phase::Checking;
-        self.client_update
-            .background(async { Msg::Release(upgrade::fetch_release().await) });
+        self.client_update.background(async {
+            Msg::Release(upgrade::fetch_release(upgrade::Kind::Client).await)
+        });
     }
 
     pub fn poll_client_update(&mut self) {

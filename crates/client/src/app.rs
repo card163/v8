@@ -1892,6 +1892,10 @@ impl App {
         self.generation += 1;
         self.login.error = reason;
         self.login.focus_password = true;
+        self.login.remember = self
+            .vault
+            .has(self.login.address.trim(), self.login.username.trim());
+        self.fill_saved_password();
     }
 
     fn started(&mut self, client: Client) {

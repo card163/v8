@@ -71,6 +71,20 @@ cargo build --release -p ops-client
 
 首次连接分两步：填写地址后“获取指纹”，与服务器上 `sudo opsd fingerprint` 的输出核对并信任；再输入账号密码登录。客户端只保存地址、用户名、指纹、外观设置和历史通知，不保存密码。
 
+### 发布
+
+服务端与客户端各有独立的版本号（`crates/server/Cargo.toml`、`crates/client/Cargo.toml`），分别发布，互不影响：
+
+```bash
+scripts/release.sh server 0.2.1
+```
+
+```bash
+scripts/release.sh client 0.3.0
+```
+
+脚本会修改版本号、运行检查、提交并打 `server-vX.Y.Z` / `client-vX.Y.Z` 标签后推送，GitHub Actions 只构建并发布对应的组件。客户端里点击“服务端版本”只看 `server-v*` 的发布，点击“客户端版本”只看 `client-v*` 的发布，所以只更新客户端时，已部署的服务端不会被提示升级。
+
 ### AI 助手（ACP）
 
 客户端的“AI 助手”页可以接入支持 [Agent Client Protocol](https://agentclientprotocol.com)（ACP）的编程助手，如 Claude Code、Codex。在 设置 → AI 助手 中注册（名称、可执行文件、解释器、参数、环境变量，预设了常见 agent），之后在“AI 助手”页对话。
