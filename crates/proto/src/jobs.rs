@@ -55,6 +55,8 @@ pub enum Blocking {
     DiscardLater,
     /// 终止正在执行的，改为执行本次
     CoverEarlier,
+    /// 放到后台并发执行，互不影响
+    Parallel,
 }
 
 /// 服务停机等原因错过触发时间时如何处理
@@ -98,6 +100,9 @@ pub struct Job {
     pub retries: u8,
     pub retry_interval_secs: u64,
     pub blocking: Blocking,
+    /// 并发模式下同一任务最多同时运行的实例数
+    #[serde(default = "default_max_parallel")]
+    pub max_parallel: u16,
     pub misfire: Misfire,
     /// 本任务成功后依次触发的任务 id
     pub children: Vec<String>,
@@ -111,6 +116,10 @@ pub struct Job {
     pub backup: BackupSpec,
     /// 是否按调度自动触发
     pub enabled: bool,
+}
+
+fn default_max_parallel() -> u16 {
+    20
 }
 
 impl Default for Job {
@@ -132,6 +141,7 @@ impl Default for Job {
             retries: 0,
             retry_interval_secs: 30,
             blocking: Blocking::Serial,
+            max_parallel: default_max_parallel(),
             misfire: Misfire::Skip,
             children: Vec::new(),
             alert_webhook: String::new(),

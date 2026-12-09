@@ -248,10 +248,20 @@ async fn packaged(path: &Path) -> bool {
 
 /// 宝塔把计划任务写成 `/www/server/cron/<echo>` 脚本，任务名只存在面板的 sqlite 里
 const BAOTA_CRON_DIR: &str = "/www/server/cron/";
-const BAOTA_DB: &str = "/www/server/panel/data/default.db";
-const BAOTA_NAMES_PY: &str = "import sqlite3,json\n\
-c=sqlite3.connect('file:/www/server/panel/data/default.db?mode=ro',uri=True)\n\
-print(json.dumps([[r[0],r[1]] for r in c.execute('select echo,name from crontab')]))";
+/// 新版在 data/db/crontab.db，旧版在 data/default.db
+const BAOTA_DBS: [&str; 2] = [
+    "/www/server/panel/data/db/crontab.db",
+    "/www/server/panel/data/default.db",
+];
+const BAOTA_NAMES_PY: &str = "import sqlite3,json,sys\n\
+rows=[]\n\
+for f in sys.argv[1:]:\n\
+    try:\n\
+        c=sqlite3.connect('file:'+f+'?mode=ro',uri=True)\n\
+        rows+=[[r[0],r[1]] for r in c.execute('select echo,name from crontab')]\n\
+    except Exception:\n\
+        pass\n\
+print(json.dumps(rows))";
 
 /// 命令里引用的宝塔任务标识
 fn baota_echo(command: &str) -> Option<&str> {
@@ -261,15 +271,21 @@ fn baota_echo(command: &str) -> Option<&str> {
 }
 
 async fn baota_names() -> std::collections::HashMap<String, String> {
-    if !Path::new(BAOTA_DB).is_file() {
+    let dbs: Vec<&str> = BAOTA_DBS
+        .into_iter()
+        .filter(|f| Path::new(f).is_file())
+        .collect();
+    if dbs.is_empty() {
         return Default::default();
     }
+    let mut args = vec!["-c", BAOTA_NAMES_PY];
+    args.extend(dbs);
     for py in [
         "/www/server/panel/pyenv/bin/python3",
         "/www/server/panel/pyenv/bin/python",
         "python3",
     ] {
-        let Ok(out) = exec::run(py, &["-c", BAOTA_NAMES_PY], DEFAULT_TIMEOUT).await else {
+        let Ok(out) = exec::run(py, &args, DEFAULT_TIMEOUT).await else {
             continue;
         };
         if !out.success {
@@ -315,6 +331,98 @@ fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
+/// 最后一条命令的第一个词（程序）
+fn last_program<'a>(tokens: &[&'a str]) -> Option<&'a str> {
+    let start = tokens
+        .iter()
+        .rposition(|t| matches!(*t, "&&" | "||" | "|" | ";"))
+        .map_or(0, |i| i + 1);
+    tokens.get(start).copied()
+}
+
+/// 把宝塔生成的任务脚本还原成任务本身的命令：去掉它的 pid 文件、日志统计、
+/// 结尾的“Successful”横幅；“每隔 N 秒”的任务（由 second_task.py 反复拉起）改成循环。
+/// 认不出内容时返回 None，仍然引用原脚本。
+fn inline_baota_script(text: &str) -> Option<String> {
+    let mut body: Vec<&str> = Vec::new();
+    let mut every_secs: Option<u32> = None;
+    let mut skipping = false;
+    for raw in text.lines() {
+        let line = raw.trim();
+        if let Some(rest) = line.split("second_task.py").nth(1) {
+            every_secs = rest.split_whitespace().next().and_then(|n| n.parse().ok());
+        }
+        if skipping {
+            if line == "fi" {
+                skipping = false;
+            }
+            continue;
+        }
+        let bookkeeping = line.is_empty()
+            || line.starts_with("#!")
+            || line.starts_with("echo $$ >")
+            || line.starts_with("rm -f /www/server/cron/")
+            || line.starts_with("echo \"-----")
+            || line.starts_with("endDate=")
+            || line.starts_with("echo \"★[")
+            || line == "export PATH";
+        if bookkeeping {
+            continue;
+        }
+        if line.starts_with("if [[") && line.contains("\"start\"") {
+            // 日志统计，或由 second_task.py 反复拉起的秒级任务
+            skipping = true;
+            continue;
+        }
+        body.push(line);
+    }
+    let body: Vec<&str> = body
+        .into_iter()
+        .filter(|l| !l.contains("second_task.py") && *l != "exit 0")
+        .collect();
+    if body.is_empty() {
+        return None;
+    }
+    let (env, commands): (Vec<&str>, Vec<&str>) = body
+        .into_iter()
+        .partition(|l| l.starts_with("PATH=") || l.starts_with("export PATH="));
+    let mut out = String::new();
+    // 脚本里的 PATH 在 export 之前赋值，合并成一行
+    for l in &env {
+        if let Some(v) = l.strip_prefix("PATH=") {
+            out.push_str(&format!("export PATH={v}\n"));
+        } else {
+            out.push_str(l);
+            out.push('\n');
+        }
+    }
+    match every_secs {
+        Some(n) if (1..60).contains(&n) => {
+            out.push_str(&format!(
+                "# 原宝塔任务为每隔 {n} 秒执行：每分钟触发一次，内部循环 {} 次\n",
+                60 / n
+            ));
+            out.push_str(&format!("for _ in $(seq {}); do\n", 60 / n));
+            for c in &commands {
+                out.push_str(&format!("  {c}\n"));
+            }
+            out.push_str(&format!("  sleep {n}\ndone"));
+        }
+        _ => out.push_str(&commands.join("\n")),
+    }
+    Some(out)
+}
+
+/// 读取命令引用的宝塔脚本并还原成内联命令
+fn baota_inline(command: &str) -> Option<String> {
+    let echo = baota_echo(command)?;
+    if !echo.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return None;
+    }
+    let text = fs::read_to_string(format!("{BAOTA_CRON_DIR}{echo}")).ok()?;
+    inline_baota_script(&text)
+}
+
 /// 去掉输出重定向后命令的最后一个词，用来给任务起名
 fn job_name(entry: &CronEntry) -> String {
     if let Some(name) = &entry.name {
@@ -337,6 +445,13 @@ fn job_name(entry: &CronEntry) -> String {
         i += 1;
     }
     let last = words.last().copied().unwrap_or("").trim_end_matches('/');
+    // 最后一个词只是参数（`/usr/sbin/foo cron-msp`、`foo --crond`）时，用程序名
+    let last = match last_program(&tokens) {
+        Some(p) if p.starts_with('/') && !last.starts_with('/') && !last.contains('/') => {
+            p.trim_end_matches('/')
+        }
+        _ => last,
+    };
     let name = if last.starts_with('/') {
         last.rsplit('/').next().unwrap_or(last).to_string()
     } else {
@@ -417,6 +532,7 @@ pub async fn import(ctx: &Context, ids: &[String], comment: bool) -> Result<Stri
     let all = entries(ctx).await?;
     let existing = scheduler.list()?;
     let (mut created, mut notes) = (Vec::new(), Vec::new());
+    let mut inlined = 0;
     for id in ids {
         let Some(e) = all.iter().find(|e| &e.id == id) else {
             notes.push(format!("{id}：计划任务已不存在或已改动，请重新读取"));
@@ -427,7 +543,13 @@ pub async fn import(ctx: &Context, ids: &[String], comment: bool) -> Result<Stri
             notes.push(format!("{label}：{why}"));
             continue;
         }
-        let job = job_of(e);
+        let mut job = job_of(e);
+        if let Some(body) = baota_inline(&e.command) {
+            // 脚本内容直接放进任务，之后可以在宝塔面板里删除原任务
+            job.script.truncate(job.script.len() - e.command.len());
+            job.script.push_str(&body);
+            inlined += 1;
+        }
         let duplicate = existing.jobs.iter().any(|v| {
             v.job.script == job.script && v.job.schedule == job.schedule && v.job.user == job.user
         });
@@ -469,6 +591,11 @@ pub async fn import(ctx: &Context, ids: &[String], comment: bool) -> Result<Stri
         ));
     } else {
         out.push_str("。原计划任务没有改动，会和调度里的任务重复执行，请尽快处理");
+    }
+    if inlined > 0 {
+        out.push_str(&format!(
+            "\n\n其中 {inlined} 个宝塔任务已把脚本内容复制进任务，迁移后可在宝塔面板删除原任务"
+        ));
     }
     if !notes.is_empty() {
         out.push_str("\n\n未处理：\n");
@@ -556,6 +683,45 @@ mod tests {
         .remove(0);
         e.name = Some("生产环境领取表审核任务".into());
         assert_eq!(job_of(&e).name, "生产环境领取表审核任务");
+    }
+
+    #[test]
+    fn names_use_program_when_last_word_is_an_argument() {
+        let name = |cmd: &str| {
+            let line = format!("* * * * * root {cmd}\n");
+            job_name(&parse(&line, &Format::System, "/etc/cron.d/x")[0])
+        };
+        assert_eq!(
+            name("test -x /usr/bin/x && /usr/share/sendmail/sendmail cron-msp"),
+            "sendmail"
+        );
+        assert_eq!(
+            name("test -x /e/pc && /etc/cron.daily/popularity-contest --crond"),
+            "popularity-contest"
+        );
+        assert_eq!(
+            name("cd /var/www && php artisan schedule:run"),
+            "schedule:run"
+        );
+        assert_eq!(name("/usr/bin/php /var/www/artisan"), "artisan");
+    }
+
+    #[test]
+    fn baota_scripts_are_inlined() {
+        let plain = "#!/bin/bash\nPATH=/bin:/usr/bin\nexport PATH\necho $$ > /www/server/cron/ab.pl\n\
+cd /www/app; php run job\necho \"-----\"\nendDate=`date`\necho \"★[$endDate] Successful\"\n\
+echo \"-----\"\nif [[ \"$1\" != \"start\" ]]; then\n    btpython /x/log_task_analyzer.py /a.log\nfi\n\
+rm -f /www/server/cron/ab.pl\n";
+        assert_eq!(
+            inline_baota_script(plain).unwrap(),
+            "export PATH=/bin:/usr/bin\ncd /www/app; php run job"
+        );
+        let secs = "#!/bin/bash\nPATH=/bin\nexport PATH\nif [[ $1 != \"start\" ]]; then\n    \
+btpython /p/second_task.py 5 ab\n    exit 0\nfi\necho $$ > /a.pl\ncd /app; php webman x\n";
+        let out = inline_baota_script(secs).unwrap();
+        assert!(out.contains("for _ in $(seq 12); do\n  cd /app; php webman x\n  sleep 5\ndone"));
+        assert!(!out.contains("second_task") && !out.contains("exit 0"));
+        assert_eq!(inline_baota_script("#!/bin/bash\n"), None);
     }
 
     #[test]

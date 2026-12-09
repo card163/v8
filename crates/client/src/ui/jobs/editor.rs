@@ -518,6 +518,18 @@ fn advanced_section(ui: &mut Ui, f: &mut JobForm, others: &[(String, String)]) {
                 Blocking::CoverEarlier,
                 tr("终止上一次，执行本次"),
             );
+            ui.radio_value(
+                &mut f.job.blocking,
+                Blocking::Parallel,
+                tr("放后台并发处理"),
+            );
+            if f.job.blocking == Blocking::Parallel {
+                ui.horizontal(|ui| {
+                    ui.label(tr("最多同时跑"));
+                    ui.add(egui::DragValue::new(&mut f.job.max_parallel).range(1..=200));
+                    ui.label(tr("个实例"));
+                });
+            }
             ui.label(tr("成功后触发的子任务"));
             if others.is_empty() {
                 widgets::muted(ui, tr("还没有其他任务。"));

@@ -514,6 +514,10 @@ Webhook 地址	Webhook 位址	Webhook URL	Webhook URL	Webhook 주소
 间隔（秒）	間隔（秒）	Interval (s)	間隔（秒）	간격(초)
 上一次还没结束时	上一次尚未結束時	If the previous run is still going	前回が終わっていない場合	이전 실행이 끝나지 않았으면
 终止上一次，执行本次	終止上一次，執行本次	Stop previous, run this one	前回を中止して今回を実行	이전 실행을 중단하고 실행
+后台并发，最多 {} 个	後台並發，最多 {} 個	Parallel, up to {}	並列実行（最大 {} 件）	동시 실행, 최대 {}개
+放后台并发处理	放後台並發處理	Run in background, in parallel	バックグラウンドで並列実行	백그라운드에서 동시 실행
+最多同时跑	最多同時跑	Run at most	最大同時実行数	최대 동시 실행
+个实例	個實例	instances at once	個	개 인스턴스
 成功后触发的子任务	成功後觸發的子任務	Child jobs to trigger on success	成功後に実行する子ジョブ	성공 후 실행할 하위 작업
 还没有其他任务。	尚無其他任務。	No other jobs yet.	他のジョブはまだありません。	다른 작업이 없습니다.
 编辑任务	編輯任務	Edit job	ジョブを編集	작업 편집

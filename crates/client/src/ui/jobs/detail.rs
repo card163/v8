@@ -44,9 +44,10 @@ fn facts(job: &Job, view: &JobView, offset: i32, children: String) -> Vec<(&'sta
         n => tf!("最多 {} 次，间隔 {} 秒", n, job.retry_interval_secs),
     };
     let blocking = match job.blocking {
-        Blocking::Serial => tr("排队等待"),
-        Blocking::DiscardLater => tr("丢弃本次"),
-        Blocking::CoverEarlier => tr("终止上一次"),
+        Blocking::Serial => tr("排队等待").to_string(),
+        Blocking::DiscardLater => tr("丢弃本次").to_string(),
+        Blocking::CoverEarlier => tr("终止上一次").to_string(),
+        Blocking::Parallel => tf!("后台并发，最多 {} 个", job.max_parallel),
     };
     let mut list = vec![
         (tr("触发方式"), format::schedule_raw(&job.schedule)),

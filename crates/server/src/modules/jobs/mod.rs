@@ -38,10 +38,10 @@ struct Entry {
     next: Option<i64>,
 }
 
-/// 每个任务同一时间最多执行一个实例
+/// 每个任务同一时间最多执行一个实例（并发模式除外）
 #[derive(Default)]
 struct Active {
-    running: Option<(i64, Option<oneshot::Sender<&'static str>>)>,
+    running: Vec<(i64, Option<oneshot::Sender<&'static str>>)>,
     queue: VecDeque<i64>,
 }
 
@@ -238,10 +238,13 @@ impl Scheduler {
             message: String::new(),
         };
         let active = inner.active.entry(job_id.to_string()).or_default();
-        let busy = active.running.is_some();
+        let busy = !active.running.is_empty();
         let discard = match blocking {
             Blocking::DiscardLater if busy => Some("上一次执行尚未结束"),
             Blocking::Serial if active.queue.len() >= MAX_QUEUE => Some("排队数量已达上限"),
+            Blocking::Parallel if active.running.len() >= usize::from(job.max_parallel.max(1)) => {
+                Some("并发数量已达上限")
+            }
             _ => None,
         };
         if let Some(reason) = discard {
@@ -253,13 +256,13 @@ impl Scheduler {
         if discard.is_some() {
             return Ok(run.id);
         }
-        if !busy {
+        if !busy || blocking == Blocking::Parallel {
             self.launch(inner, run.id)?;
             return Ok(run.id);
         }
         if blocking == Blocking::CoverEarlier {
             let replaced: Vec<i64> = active.queue.drain(..).collect();
-            if let Some(cancel) = active.running.as_mut().and_then(|r| r.1.take()) {
+            for cancel in active.running.iter_mut().filter_map(|r| r.1.take()) {
                 let _ = cancel.send("被后续触发覆盖");
             }
             active.queue.push_back(run.id);
@@ -284,7 +287,12 @@ impl Scheduler {
         run.started_at = Some(util::unix_now());
         inner.store.update_run(&run)?;
         let (cancel, cancelled) = oneshot::channel();
-        inner.active.entry(job.id.clone()).or_default().running = Some((run_id, Some(cancel)));
+        inner
+            .active
+            .entry(job.id.clone())
+            .or_default()
+            .running
+            .push((run_id, Some(cancel)));
         let me = self.me.upgrade().context("调度器已停止")?;
         tokio::spawn(async move {
             let log = me.log_path(&job.id, run.id);
@@ -314,9 +322,7 @@ impl Scheduler {
             tracing::error!("保存执行结果失败: {e:#}");
         }
         if let Some(a) = inner.active.get_mut(&run.job_id) {
-            if a.running.as_ref().is_some_and(|r| r.0 == run.id) {
-                a.running = None;
-            }
+            a.running.retain(|r| r.0 != run.id);
         }
         let Some(job) = inner.jobs.get(&run.job_id).map(|e| e.job.clone()) else {
             return;
@@ -339,7 +345,7 @@ impl Scheduler {
         }
         // 启动下一个排队的实例
         while let Some(a) = inner.active.get_mut(&run.job_id) {
-            if a.running.is_some() {
+            if !a.running.is_empty() {
                 break;
             }
             let Some(next) = a.queue.pop_front() else {
@@ -407,7 +413,7 @@ impl Scheduler {
             jobs.push(JobView {
                 job: e.job.clone(),
                 next_fire: e.next,
-                running: active.map_or(0, |a| u32::from(a.running.is_some())),
+                running: active.map_or(0, |a| a.running.len() as u32),
                 queued: active.map_or(0, |a| a.queue.len() as u32),
                 last_run: inner.store.last_run(id)?,
             });
@@ -458,7 +464,7 @@ impl Scheduler {
         if inner
             .active
             .get(id)
-            .is_some_and(|a| a.running.is_some() || !a.queue.is_empty())
+            .is_some_and(|a| !a.running.is_empty() || !a.queue.is_empty())
         {
             bail!("任务正在执行或排队中，请先终止");
         }
@@ -581,8 +587,8 @@ impl Scheduler {
             .active
             .get_mut(&run.job_id)
             .context("该执行已经结束")?;
-        if active.running.as_ref().is_some_and(|r| r.0 == run_id) {
-            let cancel = active.running.as_mut().and_then(|r| r.1.take());
+        if let Some(slot) = active.running.iter_mut().find(|r| r.0 == run_id) {
+            let cancel = slot.1.take();
             if let Some(cancel) = cancel {
                 let _ = cancel.send("手动终止");
             }
@@ -615,7 +621,7 @@ impl Scheduler {
             running: inner
                 .active
                 .values()
-                .filter(|a| a.running.is_some())
+                .filter(|a| !a.running.is_empty())
                 .count() as u64,
             days: inner.store.daily(days.clamp(1, 90))?,
         })
