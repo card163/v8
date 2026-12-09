@@ -216,6 +216,7 @@ pub fn parse(text: &str, format: &Format, file: &str) -> Vec<CronEntry> {
             user,
             schedule,
             command: command.replace("\\%", "%"),
+            name: None,
             env: env.clone(),
             packaged: false,
             unsupported,
@@ -245,6 +246,42 @@ async fn packaged(path: &Path) -> bool {
     false
 }
 
+/// 宝塔把计划任务写成 `/www/server/cron/<echo>` 脚本，任务名只存在面板的 sqlite 里
+const BAOTA_CRON_DIR: &str = "/www/server/cron/";
+const BAOTA_DB: &str = "/www/server/panel/data/default.db";
+const BAOTA_NAMES_PY: &str = "import sqlite3,json\n\
+c=sqlite3.connect('file:/www/server/panel/data/default.db?mode=ro',uri=True)\n\
+print(json.dumps([[r[0],r[1]] for r in c.execute('select echo,name from crontab')]))";
+
+/// 命令里引用的宝塔任务标识
+fn baota_echo(command: &str) -> Option<&str> {
+    let rest = command.split(BAOTA_CRON_DIR).nth(1)?;
+    let echo = rest.split(|c: char| c.is_whitespace() || c == '.').next()?;
+    (!echo.is_empty()).then_some(echo)
+}
+
+async fn baota_names() -> std::collections::HashMap<String, String> {
+    if !Path::new(BAOTA_DB).is_file() {
+        return Default::default();
+    }
+    for py in [
+        "/www/server/panel/pyenv/bin/python3",
+        "/www/server/panel/pyenv/bin/python",
+        "python3",
+    ] {
+        let Ok(out) = exec::run(py, &["-c", BAOTA_NAMES_PY], DEFAULT_TIMEOUT).await else {
+            continue;
+        };
+        if !out.success {
+            continue;
+        }
+        if let Ok(rows) = serde_json::from_str::<Vec<(String, String)>>(out.stdout.trim()) {
+            return rows.into_iter().collect();
+        }
+    }
+    Default::default()
+}
+
 pub async fn entries(ctx: &Context) -> Result<Vec<CronEntry>> {
     let mut all = Vec::new();
     for (path, format) in candidate_files(ctx) {
@@ -262,6 +299,15 @@ pub async fn entries(ctx: &Context) -> Result<Vec<CronEntry>> {
         }
         all.extend(found);
     }
+    if all.iter().any(|e| baota_echo(&e.command).is_some()) {
+        let names = baota_names().await;
+        for e in &mut all {
+            e.name = baota_echo(&e.command)
+                .and_then(|echo| names.get(echo))
+                .map(|n| n.trim().to_string())
+                .filter(|n| !n.is_empty());
+        }
+    }
     Ok(all)
 }
 
@@ -271,6 +317,9 @@ fn shell_quote(s: &str) -> String {
 
 /// 去掉输出重定向后命令的最后一个词，用来给任务起名
 fn job_name(entry: &CronEntry) -> String {
+    if let Some(name) = &entry.name {
+        return name.chars().filter(|c| !c.is_control()).take(64).collect();
+    }
     let tokens: Vec<&str> = entry.command.split_whitespace().collect();
     let mut words: Vec<&str> = Vec::new();
     let mut i = 0;
@@ -492,6 +541,21 @@ mod tests {
         assert!(job.script.ends_with("2>&1"));
         assert_eq!(job.timeout_secs, 0);
         assert_eq!(job_name(&list[1]), "backup.sh");
+    }
+
+    #[test]
+    fn baota_tasks_use_panel_name() {
+        let cmd = "/www/server/cron/17be7b2c >> /www/server/cron/17be7b2c.log 2>&1";
+        assert_eq!(baota_echo(cmd), Some("17be7b2c"));
+        assert_eq!(baota_echo("/usr/bin/true"), None);
+        let mut e = parse(
+            "*/1 * * * * root /usr/bin/true\n",
+            &Format::System,
+            "/etc/crontab",
+        )
+        .remove(0);
+        e.name = Some("生产环境领取表审核任务".into());
+        assert_eq!(job_of(&e).name, "生产环境领取表审核任务");
     }
 
     #[test]

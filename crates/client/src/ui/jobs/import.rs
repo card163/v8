@@ -103,6 +103,9 @@ pub fn import(s: &mut Session, ui: &mut Ui, f: &mut ImportForm) -> bool {
                 if e.packaged {
                     widgets::chip(ui, widgets::Tone::Idle, tr("系统自带"));
                 }
+                if let Some(name) = &e.name {
+                    ui.label(RichText::new(name).strong());
+                }
                 ui.add(egui::Label::new(RichText::new(&e.command).monospace()).wrap());
             });
             if let Some(why) = &e.unsupported {
