@@ -887,6 +887,17 @@ for line in sys.stdin:
         };
         let service = start(&tokio::runtime::Handle::current(), &settings, vec![agent]).unwrap();
 
+        // 计数在握手完成之后才更新，轮询等待而不是立刻断言
+        async fn wait_clients(clients: &AtomicUsize, expected: usize) {
+            for _ in 0..100 {
+                if clients.load(Ordering::Relaxed) == expected {
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            assert_eq!(clients.load(Ordering::Relaxed), expected);
+        }
+
         let connect = |query: String| async move {
             let stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
                 .await
@@ -902,7 +913,7 @@ for line in sys.stdin:
         let (mut ws, _) = connect("?token=0123456789abcdef-token&agent=fake".into())
             .await
             .unwrap();
-        assert_eq!(service.clients.load(Ordering::Relaxed), 1);
+        wait_clients(&service.clients, 1).await;
         let send = |v: Value| Message::text(v.to_string());
 
         // initialize：能力原样交给 agent；回复在应用提供商之后才到达
@@ -945,8 +956,7 @@ for line in sys.stdin:
         );
 
         drop(ws);
-        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-        assert_eq!(service.clients.load(Ordering::Relaxed), 0);
+        wait_clients(&service.clients, 0).await;
         let _ = std::fs::remove_dir_all(dir);
     }
 

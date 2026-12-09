@@ -83,6 +83,19 @@ impl AgentConfig {
         }
     }
 
+    /// 远程代理用本程序的桥接模式运行，注册时记下的是当时的程序路径；
+    /// 程序被移动、改名或升级替换后该路径失效，此时改用当前正在运行的程序
+    fn bridge_fallback(&self, executable: String, args: &[String]) -> String {
+        if args.first().map(String::as_str) == Some(crate::acp_bridge::FLAG)
+            && !std::path::Path::new(&executable).is_file()
+        {
+            if let Ok(exe) = std::env::current_exe() {
+                return exe.to_string_lossy().into_owned();
+            }
+        }
+        executable
+    }
+
     /// 实际启动的程序与参数
     pub fn command(&self) -> (String, Vec<String>) {
         let executable = self.executable.trim().to_string();
@@ -94,7 +107,7 @@ impl AgentConfig {
             .filter(|a| !a.is_empty())
             .collect();
         if interpreter.is_empty() {
-            (executable, args)
+            (self.bridge_fallback(executable, &args), args)
         } else {
             let mut all = vec![executable];
             all.extend(args);
@@ -425,6 +438,20 @@ pub fn install(spec: &Spec) -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stale_bridge_path_falls_back_to_current_exe() {
+        let gone = "/definitely/missing/ops-client";
+        let bridge = AgentConfig::new("远程", gone, &[crate::acp_bridge::FLAG, "ws://1.2.3.4:5"]);
+        let (program, _) = bridge.command();
+        assert_eq!(
+            program,
+            std::env::current_exe().unwrap().to_string_lossy().as_ref()
+        );
+        // 普通 agent 不受影响
+        let other = AgentConfig::new("x", gone, &["--acp"]);
+        assert_eq!(other.command().0, gone);
+    }
 
     #[test]
     fn provider_headers_add_bearer_for_authorization() {
