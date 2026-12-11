@@ -669,6 +669,9 @@ fn detail(cloud: &mut Hub, st: &mut State, ui: &mut Ui) {
                 if let Some(d) = &detail {
                     if widgets::primary(ui, tr("添加规则"), !cloud.busy.contains("rule:add")) {
                         st.form = Some(Form::Rule(RuleForm::new(!d.vpc_id.is_empty())));
+                        // 公网 IP 可能已变：每次打开都重新检测，不沿用上次的结果
+                        cloud.local_ip = None;
+                        cloud.detect_local_ip();
                     }
                     if widgets::danger(ui, tr("删除安全组"), !busy_delete) {
                         st.form = Some(Form::Confirm(Confirm {
@@ -1092,6 +1095,8 @@ fn forms(cloud: &mut Hub, st: &mut State, ctx: &egui::Context) {
             let caps = cloud.account().map(|a| a.provider.caps());
             let my_ip = match &cloud.local_ip {
                 Some(Ok(ip)) => Some(ip.clone()),
+                // 正在重新检测时不用可能已过期的守护结果
+                _ if cloud.detecting => None,
                 _ => cloud.status.ip.clone(),
             };
             let detect_failed = matches!(cloud.local_ip, Some(Err(_))) && my_ip.is_none();
