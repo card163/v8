@@ -261,7 +261,7 @@ pub fn page(s: &mut Session, ui: &mut Ui) {
             s.toast(ToastKind::Error, tr("助手正在处理上一条消息"));
         } else {
             view.open = false;
-            s.assistant_send(SURVEY.to_string());
+            s.assistant_send(tr(SURVEY).to_string());
         }
     }
     s.topology_view = view;
