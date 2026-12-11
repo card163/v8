@@ -192,6 +192,14 @@ pub enum Event {
         summary: String,
         /// 修改服务器的操作需要用户确认
         approval: bool,
+        /// 目标服务器（名称或地址）；空表示当前连接的服务器
+        server: Option<String>,
+    },
+    /// agent 查询本机信息（如服务器拓扑），不涉及任何服务器；用 `Command::Remote` 回复文本
+    Query {
+        ticket: u64,
+        name: String,
+        args: Value,
     },
     /// agent 需要先登录
     AuthRequired(Vec<AuthMethod>),
@@ -416,6 +424,8 @@ enum Pending {
 
 /// MCP 工具调用等待的服务器操作
 pub(crate) enum Tool {
+    /// 直接返回文本（本机查询）
+    Text,
     Exec,
     Read {
         line: Option<u64>,
@@ -701,6 +711,20 @@ impl<W: AsyncWriteExt + Unpin> Conn<W> {
             }
             "_v8/tool" => {
                 let name = params["name"].as_str().unwrap_or_default().to_string();
+                if is_local_tool(&name) {
+                    let ticket = self.ticket();
+                    self.remotes.insert(
+                        ticket,
+                        Remote::ToolRpc {
+                            rpc: id,
+                            kind: Tool::Text,
+                        },
+                    );
+                    let args = params["args"].clone();
+                    self.emit(Event::Query { ticket, name, args });
+                    return Ok(());
+                }
+                let server = tool_server(&params["args"]);
                 let (request, summary, approval, kind) = match tool_request(&name, &params["args"])
                 {
                     Ok(parts) => parts,
@@ -714,6 +738,7 @@ impl<W: AsyncWriteExt + Unpin> Conn<W> {
                     request,
                     summary,
                     approval,
+                    server,
                 });
             }
             "fs/read_text_file" => {
@@ -734,6 +759,7 @@ impl<W: AsyncWriteExt + Unpin> Conn<W> {
                     request: Request::ExecReadFile { path: path.into() },
                     summary: path.into(),
                     approval: false,
+                    server: None,
                 });
             }
             "fs/write_text_file" => {
@@ -752,6 +778,7 @@ impl<W: AsyncWriteExt + Unpin> Conn<W> {
                     },
                     summary: format!("{path} ({} bytes)", content.len()),
                     approval: true,
+                    server: None,
                 });
             }
             "terminal/create" => {
@@ -783,6 +810,7 @@ impl<W: AsyncWriteExt + Unpin> Conn<W> {
                     },
                     summary: command,
                     approval: true,
+                    server: None,
                 });
                 self.respond(id, json!({"terminalId": terminal})).await?;
             }
@@ -887,6 +915,19 @@ impl<W: AsyncWriteExt + Unpin> Conn<W> {
     /// agent 通过 MCP 调用了服务器工具
     fn on_tool(&mut self, call: mcp::ToolCall) {
         let mcp::ToolCall { name, args, reply } = call;
+        if is_local_tool(&name) {
+            let ticket = self.ticket();
+            self.remotes.insert(
+                ticket,
+                Remote::Tool {
+                    reply,
+                    kind: Tool::Text,
+                },
+            );
+            self.emit(Event::Query { ticket, name, args });
+            return;
+        }
+        let server = tool_server(&args);
         let (request, summary, approval, kind) = match tool_request(&name, &args) {
             Ok(parts) => parts,
             Err(e) => {
@@ -901,6 +942,7 @@ impl<W: AsyncWriteExt + Unpin> Conn<W> {
             request,
             summary,
             approval,
+            server,
         });
     }
 
@@ -1137,6 +1179,20 @@ pub(crate) fn spawn_agent(
 }
 
 /// MCP 工具调用对应的服务器请求：请求、摘要、是否需要确认、结果的解读方式
+/// 不需要连接服务器、由本机直接回答的工具
+pub(crate) fn is_local_tool(name: &str) -> bool {
+    matches!(name, "list_servers" | "update_topology")
+}
+
+/// 工具参数里指定的目标服务器
+pub(crate) fn tool_server(args: &Value) -> Option<String> {
+    args["server"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
 pub(crate) fn tool_request(
     name: &str,
     args: &Value,
@@ -1197,6 +1253,7 @@ pub(crate) fn tool_request(
 pub(crate) fn tool_result(kind: Tool, result: Result<Response, String>) -> Result<String, String> {
     match (kind, result) {
         (_, Err(e)) => Err(e),
+        (Tool::Text, Ok(Response::Text(text))) => Ok(text),
         (Tool::Exec, Ok(Response::Exec(r))) => {
             let mut lines = Vec::new();
             let output = r.output.trim_end();

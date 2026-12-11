@@ -15,6 +15,10 @@ fn open_settings(s: &mut Session) {
 }
 
 pub fn show(s: &mut Session, ui: &mut Ui) {
+    if s.topology_view.open {
+        super::topology::page(s, ui);
+        return;
+    }
     let p = palette(ui);
     let status = s.assistant.status;
     // 页头：下方一条通栏分割线，右侧历史栏的竖线从这里连到底部状态栏
@@ -29,6 +33,9 @@ pub fn show(s: &mut Session, ui: &mut Ui) {
             widgets::header(ui, tr("AI 助手"), |ui| {
                 if widgets::button(ui, tr("设置")) {
                     open_settings(s);
+                }
+                if widgets::button(ui, tr("拓扑")) {
+                    s.topology_view.toggle();
                 }
                 if widgets::button(ui, tr("历史")) {
                     s.assistant.history_open = !s.assistant.history_open;

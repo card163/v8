@@ -1507,3 +1507,62 @@ HMAC 可接受任意长度密钥	HMAC 可接受任意長度金鑰	HMAC accepts k
 没有找到可用的发布版本	沒有找到可用的發佈版本	No published release found	利用可能なリリースが見つかりません	사용 가능한 릴리스를 찾을 수 없습니다
 缺少安装包的校验信息，已放弃升级	缺少安裝包的校驗資訊，已放棄升級	Missing checksum for the package; upgrade aborted	パッケージのチェックサムがないため、アップグレードを中止しました	패키지 체크섬이 없어 업그레이드를 중단했습니다
 最新版本没有适合该服务器的安装包（{}）	最新版本沒有適合該伺服器的安裝包（{}）	The latest release has no package for this server ({})	最新リリースにこのサーバー用のパッケージがありません（{}）	최신 릴리스에 이 서버용 패키지가 없습니다 ({})
+拓扑	拓撲	Topology	トポロジー	토폴로지
+服务器拓扑	伺服器拓撲	Server topology	サーバートポロジー	서버 토폴로지
+标注每台服务器的角色和它们之间的关系，AI 助手会据此理解你的环境，并能跨服务器排查和操作。	標註每台伺服器的角色與彼此的關係，AI 助手會據此理解你的環境，並能跨伺服器排查與操作。	Label each server's role and how servers relate. The AI assistant uses this to understand your environment and work across servers.	各サーバーの役割と相互の関係を記録します。AI アシスタントはこれを基に環境を理解し、複数サーバーをまたいで調査・操作できます。	각 서버의 역할과 서버 간 관계를 기록합니다. AI 어시스턴트가 이를 바탕으로 환경을 이해하고 여러 서버에 걸쳐 작업합니다.
+还没有添加服务器。	尚未新增伺服器。	No servers added yet.	サーバーがまだ追加されていません。	추가된 서버가 없습니다.
+整体说明	整體說明	Overall notes	全体の説明	전체 설명
+业务背景、变更约定、注意事项……	業務背景、變更約定、注意事項……	Business context, change rules, caveats…	業務の背景、変更ルール、注意事項…	업무 배경, 변경 규칙, 주의사항…
+AI 看到的内容	AI 看到的內容	What the AI sees	AI に渡される内容	AI에 전달되는 내용
+无法保存拓扑: {}	無法儲存拓撲: {}	Cannot save topology: {}	トポロジーを保存できません: {}	토폴로지를 저장할 수 없음: {}
+服务器	伺服器	Servers	サーバー	서버
+角色	角色	Role	役割	역할
+环境	環境	Environment	環境	환경
+运行的服务、注意事项，如：Nginx + PHP-FPM，承载官网	運行的服務、注意事項，如：Nginx + PHP-FPM，承載官網	Services and caveats, e.g. Nginx + PHP-FPM serving the website	稼働中のサービスや注意点（例：Nginx + PHP-FPM、公式サイト）	실행 중인 서비스와 주의사항 (예: Nginx + PHP-FPM, 공식 사이트)
+关系	關係	Relationships	関係	관계
+还没有关系。例如：网关 反向代理到 应用服务器；应用服务器 依赖 数据库。	尚無關係。例如：閘道 反向代理到 應用伺服器；應用伺服器 依賴 資料庫。	No relationships yet. E.g. gateway reverse-proxies to app server; app server depends on database.	関係がまだありません。例：ゲートウェイ → アプリサーバーへリバースプロキシ、アプリサーバー → DB に依存。	관계가 없습니다. 예: 게이트웨이가 앱 서버로 리버스 프록시, 앱 서버가 DB에 의존.
+说明（端口、协议，可空）	說明（連接埠、協定，可空）	Note (port, protocol; optional)	補足（ポート、プロトコル。任意）	설명 (포트, 프로토콜, 선택)
+添加关系	新增關係	Add relationship	関係を追加	관계 추가
+未设置	未設定	Not set	未設定	미설정
+网关 / 负载均衡	閘道 / 負載平衡	Gateway / load balancer	ゲートウェイ / ロードバランサー	게이트웨이 / 로드 밸런서
+应用服务	應用服務	Application server	アプリケーションサーバー	애플리케이션 서버
+缓存 / 队列	快取 / 佇列	Cache / queue	キャッシュ / キュー	캐시 / 큐
+文件存储	檔案儲存	File storage	ファイルストレージ	파일 스토리지
+堡垒机	堡壘機	Bastion host	踏み台サーバー	배스천 호스트
+监控 / 日志	監控 / 日誌	Monitoring / logs	監視 / ログ	모니터링 / 로그
+其他	其他	Other	その他	기타
+生产	生產	Production	本番	운영
+预发	預發	Staging	ステージング	스테이징
+测试	測試	Test	テスト	테스트
+开发	開發	Development	開発	개발
+反向代理到	反向代理到	proxies to	プロキシ先	프록시 대상
+依赖	依賴	depends on	依存	의존
+复制数据到	複製資料到	replicates to	複製先	복제 대상
+监控	監控	monitors	監視	모니터링
+经由它访问	經由它存取	reached via	経由してアクセス	경유 접속
+关联	關聯	related to	関連	연관
+没有这台服务器保存的密码：请先在登录页勾选“记住密码”并解锁密码库，再重试。	沒有這台伺服器儲存的密碼：請先在登入頁勾選「記住密碼」並解鎖密碼庫，再重試。	No saved password for this server: tick "Remember password" on the login page and unlock the vault, then retry.	このサーバーの保存済みパスワードがありません。ログイン画面で「パスワードを保存」を有効にし、保管庫を解除してから再試行してください。	이 서버에 저장된 비밀번호가 없습니다. 로그인 화면에서 '비밀번호 기억'을 선택하고 보관함을 잠금 해제한 뒤 다시 시도하세요.
+连接服务器失败	連線伺服器失敗	Cannot connect to the server	サーバーに接続できません	서버에 연결할 수 없음
+与服务器的连接已断开	與伺服器的連線已中斷	Connection to the server was lost	サーバーとの接続が切れました	서버와의 연결이 끊어졌습니다
+自动排列	自動排列	Auto arrange	自動配置	자동 정렬
+新连线类型	新連線類型	New link type	新しい線の種類	새 연결 유형
+拖动卡片调整位置；从卡片右侧的圆点拖到另一台服务器来建立关系；点击卡片或连线进行编辑。	拖動卡片調整位置；從卡片右側的圓點拖到另一台伺服器來建立關係；點擊卡片或連線進行編輯。	Drag cards to move them; drag from the dot on a card's right edge to another server to link them; click a card or link to edit.	カードをドラッグして移動。カード右端の点から別のサーバーへドラッグして関係を作成。カードや線をクリックして編集します。	카드를 드래그해 이동하고, 카드 오른쪽 점에서 다른 서버로 드래그해 관계를 만듭니다. 카드나 선을 클릭하면 편집합니다.
+端口、协议，可空	連接埠、協定，可空	Port, protocol; optional	ポート、プロトコル（任意）	포트, 프로토콜 (선택)
+反向	反向	Reverse	反転	반전
+删除连线	刪除連線	Delete link	線を削除	연결 삭제
+提示：AI 会按关系的方向理解依赖顺序，例如“应用 依赖 数据库”表示重启前应先确认数据库正常。	提示：AI 會依關係方向理解依賴順序，例如「應用 依賴 資料庫」表示重啟前應先確認資料庫正常。	Tip: the AI reads link direction as dependency order, e.g. "app depends on database" means check the database before restarting the app.	ヒント：AI は線の向きを依存順序として理解します。例：「アプリ → DB に依存」は再起動前に DB の状態を確認することを意味します。	팁: AI는 관계 방향을 의존 순서로 이해합니다. 예: '앱이 DB에 의존'이면 재시작 전에 DB를 먼저 확인합니다.
+返回对话	返回對話	Back to chat	チャットに戻る	대화로 돌아가기
+AI 摸底	AI 摸底	AI survey	AI 調査	AI 조사
+复制知识库	複製知識庫	Copy knowledge base	ナレッジをコピー	지식 베이스 복사
+已复制拓扑知识库	已複製拓撲知識庫	Topology knowledge base copied	トポロジーのナレッジをコピーしました	토폴로지 지식 베이스를 복사함
+助手正在处理上一条消息	助手正在處理上一則訊息	The assistant is still busy	アシスタントが処理中です	어시스턴트가 처리 중입니다
+AI 记录的信息	AI 記錄的資訊	Facts recorded by AI	AI が記録した情報	AI가 기록한 정보
+点「AI 摸底」自动生成，也可以手工补充（Markdown 列表）	點「AI 摸底」自動產生，也可手動補充（Markdown 清單）	Click 'AI survey' to generate, or add by hand (Markdown list)	「AI 調査」で自動生成、手動で追記も可（Markdown リスト）	'AI 조사'로 자동 생성하거나 직접 추가 (Markdown 목록)
+拓扑知识库已更新	拓撲知識庫已更新	Topology knowledge base updated	トポロジーのナレッジを更新しました	토폴로지 지식 베이스 업데이트됨
+无法保存拓扑	無法儲存拓撲	Cannot save topology	トポロジーを保存できません	토폴로지를 저장할 수 없음
+检测连通	檢測連通	Check connectivity	接続を確認	연결 확인
+已连接（当前登录）	已連線（目前登入）	Connected (signed in)	接続済み（ログイン中）	연결됨(현재 로그인)
+可连通 · {} ms	可連通 · {} ms	Reachable · {} ms	到達可能 · {} ms	연결 가능 · {} ms
+无法连通：{}	無法連通：{}	Unreachable: {}	到達不可：{}	연결 불가: {}
+检测中…	檢測中…	Checking…	確認中…	확인 중…
+无法解析地址	無法解析位址	Cannot resolve address	アドレスを解決できません	주소를 확인할 수 없음

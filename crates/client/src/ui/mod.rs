@@ -22,6 +22,7 @@ pub mod software;
 pub mod storage;
 mod switcher;
 pub mod theme;
+pub mod topology;
 mod upgrade;
 mod web;
 mod widgets;

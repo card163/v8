@@ -83,11 +83,45 @@ pub async fn start(calls: mpsc::UnboundedSender<ToolCall>) -> std::io::Result<Br
 fn tools() -> Value {
     json!([
         {
-            "name": "exec",
-            "description": "Run a shell command on the remote Linux server (as root) and return its combined output and exit code. This is the way to run anything on the server; commands never run on the local computer. Keep commands non-interactive.",
+            "name": "list_servers",
+            "description": "List every server the administrator has added to V8, with its role, environment, description and the relationships between servers (topology). Call it first when a task may involve more than one server, or when you are unsure which server holds a service. The other tools act on one server at a time, selected with their `server` argument.",
+            "inputSchema": {"type": "object", "properties": {}}
+        },
+        {
+            "name": "update_topology",
+            "description": "Save what you learned about the servers into V8's topology knowledge base, so it is remembered for later conversations. Everything is optional except that `server` is needed for the per-server fields. `facts` REPLACES the stored facts of that server, so include still-valid existing facts. Never store passwords, keys or tokens. Only record things you verified.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "server": {"type": "string", "description": "Server name or address, as in list_servers"},
+                    "role": {"type": "string", "enum": ["gateway", "web", "app", "db", "cache", "storage", "bastion", "monitor", "other"]},
+                    "environment": {"type": "string", "enum": ["prod", "staging", "test", "dev"]},
+                    "description": {"type": "string", "description": "One line: what this server is for"},
+                    "facts": {"type": "string", "description": "Concise Markdown bullet list: OS, key services and ports, containers, paths, upstreams, caveats"},
+                    "links": {
+                        "type": "array",
+                        "description": "Relationships to add (duplicates are ignored)",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "from": {"type": "string"},
+                                "to": {"type": "string"},
+                                "kind": {"type": "string", "enum": ["proxy", "depends", "replicate", "backup", "monitor", "access", "other"]},
+                                "note": {"type": "string", "description": "Port, protocol, purpose"}
+                            },
+                            "required": ["from", "to", "kind"]
+                        }
+                    }
+                }
+            }
+        },
+        {
+            "name": "exec",
+            "description": "Run a shell command on a remote Linux server (as root; the current server unless `server` is given) and return its combined output and exit code. This is the way to run anything on the server; commands never run on the local computer. Keep commands non-interactive.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "server": {"type": "string", "description": "Name or address of the server to act on, as listed by list_servers. Omit to use the server this conversation is connected to."},
                     "command": {"type": "string", "description": "Shell command line (sh -c)"},
                     "cwd": {"type": "string", "description": "Absolute working directory on the server (optional)"},
                     "timeout_seconds": {"type": "integer", "description": "Seconds before the command is killed (default 120, max 600)"}
@@ -101,6 +135,7 @@ fn tools() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "server": {"type": "string", "description": "Name or address of the server to act on, as listed by list_servers. Omit to use the server this conversation is connected to."},
                     "path": {"type": "string"},
                     "offset": {"type": "integer", "description": "First line to return, starting at 1 (optional)"},
                     "limit": {"type": "integer", "description": "Maximum number of lines (optional)"}
@@ -114,6 +149,7 @@ fn tools() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "server": {"type": "string", "description": "Name or address of the server to act on, as listed by list_servers. Omit to use the server this conversation is connected to."},
                     "path": {"type": "string"},
                     "content": {"type": "string"}
                 },
@@ -344,7 +380,16 @@ mod tests {
             .iter()
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect();
-        assert_eq!(names, ["exec", "read_file", "write_file"]);
+        assert_eq!(
+            names,
+            [
+                "list_servers",
+                "update_topology",
+                "exec",
+                "read_file",
+                "write_file"
+            ]
+        );
 
         let call = json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"exec","arguments":{"command":"uname"}}});
         let (_, reply) = post(port, &t, call).await;

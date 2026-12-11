@@ -51,6 +51,8 @@ pub struct Approval {
     pub ticket: u64,
     pub summary: String,
     pub request: Request,
+    /// 在另一台服务器上执行时，目标服务器（拓扑标识）
+    pub peer: Option<String>,
 }
 
 /// agent 自己发起的权限请求
@@ -249,6 +251,8 @@ pub struct AuthPrompt {
 }
 
 pub struct Assistant {
+    /// 对话轮次：每次重置加一，跨服务器调用的迟到结果据此丢弃
+    pub(crate) epoch: u64,
     /// 当前对话在历史记录里的编号与创建时间；还没有用户消息时为空
     conv_id: Option<String>,
     conv_created: u64,
@@ -311,6 +315,7 @@ impl Assistant {
         let (sender, events) = channel();
         let agents = agents::load();
         Assistant {
+            epoch: 0,
             conv_id: None,
             conv_created: 0,
             resume: None,
@@ -378,6 +383,7 @@ impl Assistant {
 
     /// 结束当前会话并清空记录
     pub fn reset(&mut self) {
+        self.epoch += 1;
         self.handle = None;
         self.status = Status::Idle;
         self.items.clear();
@@ -427,20 +433,29 @@ impl Assistant {
     }
 }
 
-/// 告诉 agent 它操作的是哪台服务器
+/// 告诉 agent 它操作的是哪台服务器，以及所有已添加服务器的角色与关系
 fn context(s: &Session) -> String {
-    format!(
+    let current = format!("{}@{}", s.username, s.address);
+    let mut text = format!(
         "You are assisting a system administrator through the V8 ops client. \
-         The server you manage is {user}@{address} (Linux). Work ONLY on that server, never on the \
-         local computer. Use the tools of the \"v8\" MCP server (exec, read_file, write_file) for \
-         every command and every file read or write: they run on the remote server as root. \
-         Do not use any local shell or file tool even if one is available, and ignore the local \
-         working directory; use absolute remote paths. Inspect before changing things, explain \
-         destructive or irreversible actions before running them, and keep commands \
-         non-interactive. Reply in the same language the administrator writes in.",
+         This conversation is connected to the server {user}@{address} (Linux), the default target. \
+         Work ONLY on servers managed by V8, never on the local computer. Use the tools of the \
+         \"v8\" MCP server (exec, read_file, write_file) for every command and every file read or \
+         write: they run on the remote server as root. Each tool takes an optional `server` \
+         argument to act on another server; call list_servers to see all servers and how they \
+         relate. When you learn something durable about a server or how servers relate (role, \
+         services, upstreams, replication), save it with update_topology (never secrets). Do not use any local shell or file tool even if one is available, and ignore the \
+         local working directory; use absolute remote paths. Inspect before changing things, \
+         explain destructive or irreversible actions before running them, and keep commands \
+         non-interactive. When a task spans several servers, plan the order using the \
+         relationships below (for example check dependencies before restarting a service, and \
+         touch production servers last and with extra care). Always say which server each command \
+         ran on. Reply in the same language the administrator writes in.\n\n",
         user = s.username,
         address = s.address
-    )
+    );
+    text.push_str(&s.topology.render(&s.known, &current));
+    text
 }
 
 /// 取回复的第一行，去掉引号、编号和结尾标点
@@ -731,7 +746,12 @@ impl Session {
             if session_wide {
                 a.allow_session = true;
             }
-            self.assistant_run(approval.ticket, approval.summary, approval.request);
+            self.assistant_run(
+                approval.ticket,
+                approval.summary,
+                approval.request,
+                approval.peer,
+            );
         } else {
             a.items.push(Item::Operation {
                 summary: approval.summary,
@@ -761,8 +781,14 @@ impl Session {
         }
     }
 
-    fn assistant_run(&mut self, ticket: u64, summary: String, request: Request) {
-        if !self.client.supports(FEATURE_EXEC) {
+    fn assistant_run(
+        &mut self,
+        ticket: u64,
+        summary: String,
+        request: Request,
+        peer: Option<String>,
+    ) {
+        if peer.is_none() && !self.client.supports(FEATURE_EXEC) {
             let a = &mut self.assistant;
             let error = tr("服务器不支持或已关闭命令执行").to_string();
             a.items.push(Item::Operation {
@@ -786,7 +812,32 @@ impl Session {
                 outcome: String::new(),
             });
         }
-        self.send(request, Tag::Assistant(ticket));
+        match peer {
+            None => self.send(request, Tag::Assistant(ticket)),
+            Some(key) => self.peer_calls.push(crate::peers::Call {
+                key,
+                epoch: self.assistant.epoch,
+                ticket,
+                request,
+            }),
+        }
+    }
+
+    /// 解析 agent 指定的服务器：当前连接的返回 `Ok(None)`，其他的返回其拓扑标识与显示名
+    fn assistant_target(&self, server: &str) -> Result<Option<(String, String)>, String> {
+        let p = crate::topology::resolve(&self.known, server)?;
+        let key = crate::topology::key(p);
+        if key == format!("{}@{}", self.username, self.address) {
+            return Ok(None);
+        }
+        Ok(Some((key, crate::topology::label(p).to_string())))
+    }
+
+    /// 另一台服务器上的操作完成
+    pub fn assistant_peer_done(&mut self, done: crate::peers::Done) {
+        if done.epoch == self.assistant.epoch {
+            self.assistant_reply(done.ticket, done.result);
+        }
     }
 
     /// 服务器操作的结果交还给 agent
@@ -914,22 +965,68 @@ impl Session {
                 title,
                 options,
             }),
+            Event::Query { ticket, name, args } => {
+                let current = format!("{}@{}", self.username, self.address);
+                let result = match name.as_str() {
+                    "list_servers" => {
+                        Ok(Response::Text(self.topology.render(&self.known, &current)))
+                    }
+                    "update_topology" => {
+                        let known = self.known.clone();
+                        let outcome = self.topology.apply_update(&known, &args);
+                        if outcome.is_ok() {
+                            let mut saved = self.topology.clone();
+                            saved.prune(&known);
+                            if let Err(e) = crate::topology::save(&saved) {
+                                self.toast(
+                                    ToastKind::Error,
+                                    format!("{}: {e}", tr("无法保存拓扑")),
+                                );
+                            }
+                            self.assistant
+                                .items
+                                .push(Item::Note(tr("拓扑知识库已更新").into()));
+                        }
+                        outcome.map(Response::Text)
+                    }
+                    other => Err(format!("unknown tool: {other}")),
+                };
+                if let Some(h) = &self.assistant.handle {
+                    h.send(Command::Remote { ticket, result });
+                }
+            }
             Event::Remote {
                 ticket,
                 request,
                 summary,
                 approval,
+                server,
             } => {
+                let (peer, summary) = match server.as_deref().map(|q| self.assistant_target(q)) {
+                    None | Some(Ok(None)) => (None, summary),
+                    Some(Ok(Some((key, name)))) => (Some(key), format!("[{name}] {summary}")),
+                    Some(Err(e)) => {
+                        if let Some(h) = &self.assistant.handle {
+                            h.send(Command::Remote {
+                                ticket,
+                                result: Err(e),
+                            });
+                        }
+                        return;
+                    }
+                };
+                let a = &mut self.assistant;
                 if !approval || a.allow_session || a.credits > 0 {
                     if approval && !a.allow_session {
                         a.credits -= 1;
                     }
-                    self.assistant_run(ticket, summary, request);
+                    self.assistant_run(ticket, summary, request, peer);
                 } else {
                     a.approvals.push_back(Approval {
                         ticket,
                         summary,
                         request,
+                        peer,
                     });
                 }
             }

@@ -436,11 +436,29 @@ pub struct Session {
     /// 切换后停在登录页（编辑服务器信息），不自动登录
     pub switch_edit: bool,
     pub quit: bool,
+    /// 已添加的全部服务器（登录时的快照），助手据此解析 `server` 参数
+    pub known: Vec<Profile>,
+    /// 服务器拓扑：角色与相互关系，随对话交给 AI 助手
+    pub topology: crate::topology::Topology,
+    pub topology_view: ui::topology::State,
+    /// 助手要在其他服务器上执行的调用，由 `App` 取走并经 `peers::Hub` 发出
+    pub peer_calls: Vec<crate::peers::Call>,
 }
 
 impl Session {
-    fn new(client: Client, profile: &Profile, acp_proxy: crate::acp_proxy::Shared) -> Self {
+    fn new(
+        client: Client,
+        profile: &Profile,
+        known: Vec<Profile>,
+        acp_proxy: crate::acp_proxy::Shared,
+    ) -> Self {
+        let mut topology = crate::topology::load();
+        topology.prune(&known);
         Session {
+            known,
+            topology,
+            topology_view: ui::topology::State::default(),
+            peer_calls: Vec::new(),
             client,
             address: profile.address.clone(),
             username: profile.username.clone(),
@@ -1566,6 +1584,8 @@ pub struct App {
     /// 连接服务器时使用的代理
     pub proxy: ProxySettings,
     pub session: Option<Session>,
+    /// 助手对其他服务器的连接
+    pub peers: crate::peers::Hub,
     /// ACP 代理服务：全局设置，退出登录或服务器断开后照常运行
     acp_proxy: crate::acp_proxy::Shared,
     /// 登录完成前就到达的事件
@@ -1591,6 +1611,8 @@ impl App {
         let proxy = profiles::load_proxy();
         ops_client::proxy::set(proxy.clone());
         let handle = runtime.handle().clone();
+        let runtime_handle = handle.clone();
+        let ctx_for_peers = ctx.clone();
         let acp_proxy = std::sync::Arc::new(std::sync::Mutex::new(crate::acp_proxy::Host::new(
             runtime.handle().clone(),
         )));
@@ -1616,6 +1638,7 @@ impl App {
             login: LoginForm::default(),
             proxy,
             session: None,
+            peers: crate::peers::Hub::new(runtime_handle, ctx_for_peers),
             acp_proxy,
             early: Vec::new(),
             window_login: None,
@@ -1889,6 +1912,7 @@ impl App {
 
     pub fn disconnect(&mut self, reason: Option<String>) {
         self.session = None;
+        self.peers.close_all();
         self.generation += 1;
         self.login.error = reason;
         self.login.focus_password = true;
@@ -1915,7 +1939,13 @@ impl App {
             Ok(())
         };
         self.login.password.clear();
-        let mut session = Session::new(client, &profile, self.acp_proxy.clone());
+        profiles::remember(&mut self.profiles, profile.clone());
+        let mut session = Session::new(
+            client,
+            &profile,
+            self.profiles.clone(),
+            self.acp_proxy.clone(),
+        );
         session
             .assistant
             .attach(self.runtime.handle().clone(), self.ctx.clone());
@@ -1925,7 +1955,6 @@ impl App {
         session
             .client_update
             .attach(self.runtime.handle().clone(), self.ctx.clone());
-        profiles::remember(&mut self.profiles, profile);
         if let Err(e) = profiles::save(&self.profiles) {
             session.toast(ToastKind::Error, tf!("无法保存连接记录: {}", e));
         }
@@ -1982,8 +2011,38 @@ impl App {
         }
     }
 
+    /// 把助手对其他服务器的调用发出去，并取回已完成的结果
+    fn poll_peers(&mut self) {
+        let Some(s) = self.session.as_mut() else {
+            return;
+        };
+        let mut done = Vec::new();
+        for call in std::mem::take(&mut s.peer_calls) {
+            let Some(profile) = self
+                .profiles
+                .iter()
+                .find(|p| crate::topology::key(p) == call.key)
+                .cloned()
+            else {
+                done.push(crate::peers::Done {
+                    epoch: call.epoch,
+                    ticket: call.ticket,
+                    result: Err("unknown server".into()),
+                });
+                continue;
+            };
+            let password = self.vault.get(&profile.address, &profile.username);
+            self.peers.submit(call, &profile, password, &mut done);
+        }
+        done.extend(self.peers.poll());
+        for d in done {
+            s.assistant_peer_done(d);
+        }
+    }
+
     fn poll(&mut self) {
         self.poll_cloud();
+        self.poll_peers();
         while let Ok(message) = self.rx.try_recv() {
             match message {
                 Message::Probed { address, result } => {
