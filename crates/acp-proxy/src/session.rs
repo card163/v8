@@ -18,7 +18,7 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::process::Command;
-use tokio::sync::{mpsc, oneshot, Notify};
+use tokio::sync::{mpsc, oneshot, Notify, OwnedSemaphorePermit, Semaphore};
 use tokio::task::JoinSet;
 use tokio::time::{interval_at, Instant};
 use tokio_tungstenite::tungstenite::handshake::server::{
@@ -180,7 +180,7 @@ impl Link {
                 // agent 在本机运行：对方给的目录在本机不存在时换成用户目录
                 let usable = message["params"]["cwd"]
                     .as_str()
-                    .is_some_and(|c| std::path::Path::new(c).is_dir());
+                    .is_some_and(|c| std::fs::read_dir(c).is_ok());
                 if !usable {
                     message["params"]["cwd"] = json!(self.home.to_string_lossy());
                 }
@@ -242,13 +242,25 @@ async fn serve_tool(client: Peer, enabled: bool, call: mcp::ToolCall) {
     let _ = reply.send(outcome);
 }
 
-pub async fn serve(stream: TcpStream, peer: SocketAddr, cfg: Arc<Config>) {
-    if let Err(e) = run(stream, peer, &cfg).await {
+pub async fn serve(
+    stream: TcpStream,
+    peer: SocketAddr,
+    cfg: Arc<Config>,
+    sessions: Arc<Semaphore>,
+    pending: OwnedSemaphorePermit,
+) {
+    if let Err(e) = run(stream, peer, &cfg, &sessions, pending).await {
         log!("{peer}: {e}");
     }
 }
 
-async fn run(stream: TcpStream, peer: SocketAddr, cfg: &Config) -> Result<(), String> {
+async fn run(
+    stream: TcpStream,
+    peer: SocketAddr,
+    cfg: &Config,
+    sessions: &Arc<Semaphore>,
+    pending: OwnedSemaphorePermit,
+) -> Result<(), String> {
     let ip = peer.ip();
     if !cfg.allow.is_empty()
         && !ip.to_canonical().is_loopback()
@@ -257,15 +269,29 @@ async fn run(stream: TcpStream, peer: SocketAddr, cfg: &Config) -> Result<(), St
         return Err("refused: source address not allowed".into());
     }
     let mut chosen = None;
-    let socket = tokio_tungstenite::accept_hdr_async(
+    let mut slot = None;
+    let handshake = tokio_tungstenite::accept_hdr_async(
         stream,
         |request: &HttpRequest, response: HttpResponse| {
-            chosen = Some(authorize(cfg, request)?);
+            let agent = authorize(cfg, request)?;
+            // 通过鉴权才占会话名额；满了直接回 503，客户端能看到明确的错误
+            slot = Some(
+                sessions
+                    .clone()
+                    .try_acquire_owned()
+                    .map_err(|_| reject(503, "too many sessions"))?,
+            );
+            chosen = Some(agent);
             Ok(response)
         },
-    )
-    .await
-    .map_err(|e| format!("handshake rejected: {e}"))?;
+    );
+    // 连上不说话的连接（扫描器、半开连接）在这里被丢掉，不会一直占着握手名额
+    let socket = tokio::time::timeout(cfg.handshake_timeout, handshake)
+        .await
+        .map_err(|_| "handshake timed out".to_string())?
+        .map_err(|e| format!("handshake rejected: {e}"))?;
+    drop(pending);
+    let _slot = slot.ok_or("no slot")?;
     let agent = chosen.ok_or("no agent")?;
 
     let home = cfg

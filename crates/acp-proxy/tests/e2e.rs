@@ -273,3 +273,63 @@ async fn closes_when_agent_exits() {
         None | Some(Ok(Message::Close(_))) | Some(Err(_))
     ));
 }
+
+#[tokio::test]
+async fn idle_connections_do_not_use_up_session_slots() {
+    let _p = start(18787, &["--max-conn", "2", "--handshake-timeout", "1"]).await;
+    // 扫描器式的空连接：连上不说话
+    let mut idle = Vec::new();
+    for _ in 0..6 {
+        idle.push(TcpStream::connect(("127.0.0.1", 18787)).await.unwrap());
+    }
+    // 真实客户端照常能连、能用
+    let mut ws = connect(18787, &format!("?token={TOKEN}")).await.unwrap();
+    let reply = initialize(&mut ws, false).await;
+    assert_eq!(reply["id"], 1);
+}
+
+#[tokio::test]
+async fn silent_connections_are_dropped_after_the_handshake_timeout() {
+    use tokio::io::AsyncReadExt;
+    let _p = start(18788, &["--handshake-timeout", "1"]).await;
+    let mut silent = TcpStream::connect(("127.0.0.1", 18788)).await.unwrap();
+    let mut buf = [0u8; 16];
+    let n = tokio::time::timeout(Duration::from_secs(5), silent.read(&mut buf))
+        .await
+        .expect("connection should have been closed by the server")
+        .unwrap_or(0);
+    assert_eq!(n, 0, "server must close the idle connection");
+}
+
+#[tokio::test]
+async fn full_server_answers_503_and_bad_tokens_do_not_take_slots() {
+    let _p = start(18789, &["--max-conn", "1"]).await;
+    // 带错令牌的连接不占名额
+    for _ in 0..3 {
+        assert_eq!(
+            status_of(connect(18789, "?token=nope").await.err().unwrap()),
+            401
+        );
+    }
+    let mut first = connect(18789, &format!("?token={TOKEN}")).await.unwrap();
+    initialize(&mut first, false).await;
+    // 名额满：明确的 503，而不是卡住或静默断开
+    assert_eq!(
+        status_of(
+            connect(18789, &format!("?token={TOKEN}"))
+                .await
+                .err()
+                .unwrap()
+        ),
+        503
+    );
+    // 第一个会话结束后名额释放
+    drop(first);
+    for _ in 0..50 {
+        if connect(18789, &format!("?token={TOKEN}")).await.is_ok() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("slot was not released after the first session ended");
+}

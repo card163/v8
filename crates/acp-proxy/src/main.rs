@@ -16,6 +16,9 @@ use std::sync::Arc;
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 
+/// 同时处于握手阶段（尚未鉴权）的连接上限
+const PENDING_HANDSHAKES: usize = 64;
+
 const USAGE: &str = "\
 acp-proxy - standalone ACP proxy, compatible with V8's remote ACP proxy
 
@@ -32,7 +35,9 @@ OPTIONS (each also readable from an env var):
                                                                           [ACP_DEFAULT_AGENT]
     --cwd <DIR>             working dir of agents, also the fallback when a client's
                             directory does not exist here (default: $HOME) [ACP_CWD]
-    --max-conn <N>          concurrent sessions (default 4)               [ACP_MAX_CONN]
+    --max-conn <N>          concurrent authenticated sessions (default 4) [ACP_MAX_CONN]
+    --handshake-timeout <S> seconds a new connection has to finish the WebSocket handshake
+                            before it is dropped (default 10)             [ACP_HANDSHAKE_TIMEOUT]
     --allow <IP/CIDR>       only accept these sources (repeatable, comma-separated in the
                             env var; loopback is always accepted)         [ACP_ALLOW]
 
@@ -53,6 +58,7 @@ pub struct Config {
     pub default_agent: Option<String>,
     pub cwd: Option<String>,
     pub max_conn: usize,
+    pub handshake_timeout: std::time::Duration,
     pub allow: Vec<util::Cidr>,
 }
 
@@ -91,6 +97,7 @@ fn parse_args() -> Result<Config, String> {
             "--default-agent" => "default_agent",
             "--cwd" => "cwd",
             "--max-conn" => "max_conn",
+            "--handshake-timeout" => "handshake_timeout",
             "--allow" => "allow",
             "-h" | "--help" => {
                 println!("{USAGE}");
@@ -169,6 +176,16 @@ fn parse_args() -> Result<Config, String> {
         .map(|s| s.parse().map_err(|e| format!("bad --max-conn: {e}")))
         .transpose()?
         .unwrap_or(4);
+    let handshake_secs: u64 = get("handshake_timeout", "ACP_HANDSHAKE_TIMEOUT")
+        .map(|s| {
+            s.parse()
+                .map_err(|e| format!("bad --handshake-timeout: {e}"))
+        })
+        .transpose()?
+        .unwrap_or(10);
+    if handshake_secs == 0 {
+        return Err("--handshake-timeout must be at least 1".into());
+    }
     Ok(Config {
         token,
         listen,
@@ -176,6 +193,7 @@ fn parse_args() -> Result<Config, String> {
         default_agent,
         cwd: get("cwd", "ACP_CWD"),
         max_conn,
+        handshake_timeout: std::time::Duration::from_secs(handshake_secs),
         allow,
     })
 }
@@ -199,22 +217,20 @@ async fn main() {
         cfg.listen,
         names.join(", ")
     );
-    let slots = Arc::new(Semaphore::new(cfg.max_conn));
+    // 名额只给通过鉴权的会话；握手阶段另有上限，扫描器之类的空连接占不满，也占不久（见握手超时）
+    let sessions = Arc::new(Semaphore::new(cfg.max_conn));
+    let handshakes = Arc::new(Semaphore::new(PENDING_HANDSHAKES));
 
     loop {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => break,
             r = listener.accept() => {
                 let Ok((stream, peer)) = r else { continue };
-                let Ok(permit) = slots.clone().try_acquire_owned() else {
-                    log!("{peer}: refused, too many sessions");
+                // 同时处于握手阶段的连接太多：直接丢弃，不记日志（公网上的扫描流量会刷屏）
+                let Ok(pending) = handshakes.clone().try_acquire_owned() else {
                     continue;
                 };
-                let cfg = cfg.clone();
-                tokio::spawn(async move {
-                    session::serve(stream, peer, cfg).await;
-                    drop(permit);
-                });
+                tokio::spawn(session::serve(stream, peer, cfg.clone(), sessions.clone(), pending));
             }
         }
     }
