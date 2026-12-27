@@ -34,7 +34,7 @@ use tokio_tungstenite::tungstenite::handshake::server::{
 use tokio_tungstenite::tungstenite::{http, Message};
 
 /// 批准请求等待用户操作的最长时间
-const APPROVAL_TIMEOUT: Duration = Duration::from_secs(120);
+const APPROVAL_TIMEOUT: Duration = Duration::from_secs(300);
 /// 向界面线程取服务器密码的最长等待
 const CREDENTIAL_TIMEOUT: Duration = Duration::from_secs(30);
 const CALL_TIMEOUT: Duration = Duration::from_secs(900);
@@ -242,7 +242,14 @@ pub enum UiEvent {
 
 // ───────────────────────── 到服务器的连接 ─────────────────────────
 
-type Waiters = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Response, String>>>>>;
+/// 请求失败的两种情形：服务器明确拒绝（连接仍好），或连接中断
+enum CallError {
+    Server(String),
+    /// 连接在回复之前断了（服务端会话到期、网络中断等）
+    Lost(String),
+}
+
+type Waiters = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Response, CallError>>>>>;
 
 struct Conn {
     client: net::Client,
@@ -260,13 +267,13 @@ impl Conn {
             move |event: Event| match event {
                 Event::Reply { id, result } => {
                     if let Some(w) = waiters.lock().unwrap().remove(&id) {
-                        let _ = w.send(result);
+                        let _ = w.send(result.map_err(CallError::Server));
                     }
                 }
                 Event::Closed(reason) => {
                     dead.store(true, Ordering::SeqCst);
                     for (_, w) in waiters.lock().unwrap().drain() {
-                        let _ = w.send(Err(reason.clone()));
+                        let _ = w.send(Err(CallError::Lost(reason.clone())));
                     }
                 }
             }
@@ -293,9 +300,11 @@ impl Conn {
         })
     }
 
-    async fn call(&self, request: Request) -> Result<Response, String> {
+    async fn call(&self, request: Request) -> Result<Response, CallError> {
         if self.dead.load(Ordering::SeqCst) {
-            return Err("the connection to the server was closed".into());
+            return Err(CallError::Lost(
+                "the connection to the server was closed".into(),
+            ));
         }
         let (tx, rx) = oneshot::channel();
         {
@@ -306,8 +315,10 @@ impl Conn {
         }
         match tokio::time::timeout(CALL_TIMEOUT, rx).await {
             Ok(Ok(result)) => result,
-            Ok(Err(_)) => Err("the connection to the server was closed".into()),
-            Err(_) => Err("timed out waiting for the server".into()),
+            Ok(Err(_)) => Err(CallError::Lost(
+                "the connection to the server was closed".into(),
+            )),
+            Err(_) => Err(CallError::Server("timed out waiting for the server".into())),
         }
     }
 }
@@ -726,8 +737,20 @@ async fn run_op(inner: &Arc<Inner>, grant_id: &str, op: OpsOp) -> Result<OpsResu
                 return Err("this grant is read-only and cannot modify the server".into());
             }
             let what = variant(&request);
-            let conn = conn_for(inner, &info).await?;
-            let result = conn.call(request).await;
+            let mut conn = conn_for(inner, &info).await?;
+            let mut result = conn.call(request.clone()).await;
+            if matches!(result, Err(CallError::Lost(_))) && !mutation {
+                // 服务端会话到期（空闲 / 最长时限）或网络中断：对授权方透明地重连，重试一次。
+                // 修改类请求不重试，避免执行两次
+                conn = conn_for(inner, &info).await?;
+                result = conn.call(request).await;
+            }
+            let result = result.map_err(|e| match e {
+                CallError::Server(m) => m,
+                CallError::Lost(m) => {
+                    format!("{m} (the operation may or may not have been applied)")
+                }
+            });
             if mutation {
                 let outcome = if result.is_ok() { "ok" } else { "failed" };
                 audit(
@@ -1110,6 +1133,48 @@ mod tests {
             let reply = op(&mut s, 7, OpsOp::Info).await;
             assert!(reply.result.unwrap_err().contains("revoked"));
             assert!(ws(port, "/ops", Some(&token), false).await.is_err());
+        }
+
+        /// 授权没有会话超时：服务器那一侧的连接断了（空闲到期、网络中断），
+        /// 下一次请求对命令行透明地重连
+        #[tokio::test]
+        async fn grant_survives_server_session_loss() {
+            let server = start_server().await;
+            let info = ServerInfo {
+                id: format!("admin@{}", server.address),
+                name: "Test".into(),
+                address: server.address.clone(),
+                username: "admin".into(),
+            };
+            let (bridge, port, handle) = start_bridge(&server.dir.join("client"));
+            let slots = bridge.handle.0.clone();
+            fake_ui(
+                bridge,
+                &info,
+                (PASSWORD.into(), server.fingerprint.clone()),
+                false,
+                true,
+                false,
+            );
+            let RegisterEvent::Granted { token, .. } = register(port, "long-lived").await else {
+                panic!()
+            };
+            let mut s = ws(port, "/ops", Some(&token), false).await.unwrap();
+            let call = || OpsOp::Call {
+                server: "Test".into(),
+                request: Request::SystemInfo,
+            };
+            assert!(op(&mut s, 1, call()).await.result.is_ok());
+            // 模拟服务端因会话到期关闭了这条连接
+            let conn = slots.slots.lock().unwrap().values().next().unwrap().clone();
+            let old = conn.lock().await.clone().unwrap();
+            old.dead.store(true, Ordering::SeqCst);
+            assert!(op(&mut s, 2, call()).await.result.is_ok());
+            // 连接已被换成新的
+            let new = conn.lock().await.clone().unwrap();
+            assert!(!Arc::ptr_eq(&old, &new));
+            // 授权本身不会过期
+            assert_eq!(handle.grants().len(), 1);
         }
 
         #[tokio::test]
