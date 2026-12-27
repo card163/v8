@@ -1216,6 +1216,9 @@ impl Session {
             Ok(()) => {
                 // 代理服务用的是启动时的 agent 列表
                 self.acp_proxy.lock().unwrap().agents_changed(&list);
+                if let Some(bridge) = &self.cli_bridge {
+                    bridge.set_agents(&list);
+                }
                 self.assistant.set_agents(list);
             }
             Err(e) => self.toast(ToastKind::Error, format!("{e:#}")),

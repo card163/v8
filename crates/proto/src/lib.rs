@@ -11,6 +11,7 @@
 use serde::{Deserialize, Serialize};
 
 mod agent;
+mod bridge;
 mod cron;
 mod files;
 pub mod frame;
@@ -21,6 +22,7 @@ mod sites;
 mod software;
 mod storage;
 pub use agent::*;
+pub use bridge::*;
 pub use cron::*;
 pub use files::*;
 pub use jobs::*;
@@ -492,6 +494,22 @@ pub enum Request {
         cwd: Option<String>,
         timeout_secs: u32,
     },
+    /// 后台开始执行命令，返回编号（`Response::Ok`）。需服务端声明 `exec-stream`
+    ExecStart {
+        command: String,
+        cwd: Option<String>,
+        timeout_secs: u32,
+    },
+    /// 读取 `offset` 之后的输出；没有新输出时最多等待 `wait_ms` 毫秒（上限 25000）
+    ExecPoll {
+        id: String,
+        offset: u64,
+        wait_ms: u32,
+    },
+    /// 终止正在执行的命令
+    ExecKill {
+        id: String,
+    },
     ExecReadFile {
         path: String,
     },
@@ -539,6 +557,7 @@ impl Request {
                 | FileSearch { .. }
                 | FileRead { .. }
                 | ExecReadFile { .. }
+                | ExecPoll { .. }
                 | FileDownload { .. }
                 | FileSize { .. }
                 | TrashList
@@ -681,6 +700,7 @@ pub enum Response {
     TaskLog(Box<SoftwareLog>),
     TaskQueue(Vec<SoftwareTask>),
     Exec(ExecResult),
+    ExecChunk(ExecChunk),
     CronEntries(Vec<CronEntry>),
     Storage(StorageStatus),
 }

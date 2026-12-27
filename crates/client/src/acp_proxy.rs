@@ -198,10 +198,28 @@ impl Drop for Service {
     }
 }
 
-struct Context {
+/// 校验令牌的额外规则（命令行工具的授权令牌）
+pub(crate) type TokenCheck = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+
+pub(crate) struct Context {
     settings: Settings,
     agents: Vec<AgentConfig>,
     clients: Arc<AtomicUsize>,
+    extra_auth: Option<TokenCheck>,
+}
+
+/// 命令行授权服务（`cli_bridge`）使用的上下文：只认授权令牌，只在本机监听
+pub(crate) fn bridge_context(
+    agents: Vec<AgentConfig>,
+    clients: Arc<AtomicUsize>,
+    auth: TokenCheck,
+) -> Arc<Context> {
+    Arc::new(Context {
+        settings: Settings::default(),
+        agents,
+        clients,
+        extra_auth: Some(auth),
+    })
 }
 
 pub fn start(
@@ -241,6 +259,7 @@ pub fn start(
         settings: settings.clone(),
         agents,
         clients: clients.clone(),
+        extra_auth: None,
     });
     let task = rt.spawn(async move {
         // JoinSet 随任务一起被丢弃，所有连接随之中止
@@ -328,7 +347,11 @@ fn authorize(shared: &Context, request: &HttpRequest) -> Result<AgentConfig, Err
     let given = bearer
         .or_else(|| query_param(query, "token"))
         .unwrap_or_default();
-    if !same_token(&given, &shared.settings.token) {
+    let granted = shared
+        .extra_auth
+        .as_ref()
+        .is_some_and(|check| check(&given));
+    if !granted && !same_token(&given, &shared.settings.token) {
         return Err(reject(401, "unauthorized"));
     }
     let wanted = query_param(query, "agent").filter(|a| !a.is_empty());
@@ -585,7 +608,7 @@ async fn serve_tool(client: Peer, enabled: bool, call: mcp::ToolCall) {
     let _ = reply.send(outcome);
 }
 
-async fn serve(
+pub(crate) async fn serve(
     stream: tokio::net::TcpStream,
     peer: SocketAddr,
     shared: Arc<Context>,

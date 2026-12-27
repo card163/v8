@@ -156,6 +156,7 @@ async fn handle(
     ];
     if app.allow_exec {
         features.push(ops_proto::FEATURE_EXEC.into());
+        features.push(ops_proto::FEATURE_EXEC_STREAM.into());
     }
     let hello = ServerMessage::LoggedIn {
         idle_timeout_secs: app.idle_timeout.as_secs(),
@@ -317,7 +318,12 @@ async fn execute(app: &Arc<App>, session: &Session, request: Request) -> Result<
     let summary = request.audited().then(|| modules::summary(&request));
     let result = match request {
         Request::ChangePassword { old, new } => change_password(app, session, old, new).await,
-        Request::ExecRun { .. } | Request::ExecReadFile { .. } | Request::ExecWriteFile { .. }
+        Request::ExecRun { .. }
+        | Request::ExecStart { .. }
+        | Request::ExecPoll { .. }
+        | Request::ExecKill { .. }
+        | Request::ExecReadFile { .. }
+        | Request::ExecWriteFile { .. }
             if !app.allow_exec =>
         {
             Err(anyhow::anyhow!("服务器已关闭命令执行（配置项 allow_exec）"))

@@ -1,5 +1,6 @@
 mod assistant;
 mod certs;
+pub mod cli_auth;
 pub mod cloud;
 mod database;
 mod dock;

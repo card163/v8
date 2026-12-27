@@ -1,0 +1,33 @@
+[package]
+name = "v8ctl"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "V8 命令行客户端：连接 opsd，供脚本、CI 与 V9CODE 等项目调用"
+
+[lib]
+name = "v8ctl"
+path = "src/lib.rs"
+
+[[bin]]
+name = "v8ctl"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.105"
+base64 = "0.23.1"
+clap = { version = "4.6.10", features = ["derive", "env"] }
+dirs = "7.0.0"
+ops-proto = { version = "0.2.0", path = "../proto" }
+rpassword = "7.5.5"
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "logging"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.3"
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "time", "io-util", "io-std", "macros", "fs", "sync", "signal"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "logging"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+opsd = { path = "../server" }

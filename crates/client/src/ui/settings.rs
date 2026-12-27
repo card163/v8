@@ -1,6 +1,7 @@
 //! 设置小窗口：左侧分类，右侧按“名称与说明 + 控件”逐行排列。
 
 mod agents;
+mod cli;
 mod directories;
 mod network;
 
@@ -31,16 +32,18 @@ pub enum Tab {
     Directories,
     Network,
     Agents,
+    Cli,
     Shortcuts,
     About,
 }
 
-const TABS: [(Tab, &str, Icon); 7] = [
+const TABS: [(Tab, &str, Icon); 8] = [
     (Tab::Account, "账号与安全", Icon::Person),
     (Tab::General, "通用", Icon::Gear),
     (Tab::Directories, "目录", Icon::Folder),
     (Tab::Network, "网络代理", Icon::Globe),
     (Tab::Agents, "AI 助手", Icon::Sparkle),
+    (Tab::Cli, "命令行授权", Icon::Keyboard),
     (Tab::Shortcuts, "快捷键", Icon::Keyboard),
     (Tab::About, "关于", Icon::Info),
 ];
@@ -279,6 +282,7 @@ fn content(
                         Tab::Directories => directories::show(s, ui),
                         Tab::Network => network::show(s, ui, proxy, out),
                         Tab::Agents => agents::show(s, ui),
+                        Tab::Cli => cli::show(s, ui),
                         Tab::Shortcuts => shortcuts(ui),
                         Tab::About => about(s, ui, out),
                     }

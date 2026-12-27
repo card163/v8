@@ -8,6 +8,7 @@ mod agents;
 mod app;
 mod assistant;
 mod avatar;
+mod cli_bridge;
 mod client_update;
 mod cloud;
 mod fonts;

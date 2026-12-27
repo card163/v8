@@ -393,6 +393,8 @@ pub struct Session {
     pub client_update: crate::client_update::ClientUpdate,
     /// ACP 代理服务：把本机 agent 提供给其他客户端
     pub acp_proxy: crate::acp_proxy::Shared,
+    /// 命令行工具的授权服务（启动失败时为空）
+    pub cli_bridge: Option<crate::cli_bridge::Handle>,
     pub avatar: Option<egui::ColorImage>,
     avatar_texture: Option<egui::TextureHandle>,
     pub fingerprint: String,
@@ -451,6 +453,7 @@ impl Session {
         profile: &Profile,
         known: Vec<Profile>,
         acp_proxy: crate::acp_proxy::Shared,
+        cli_bridge: Option<crate::cli_bridge::Handle>,
     ) -> Self {
         let mut topology = crate::topology::load();
         topology.prune(&known);
@@ -469,6 +472,7 @@ impl Session {
             upgrade: crate::upgrade::Upgrade::new(),
             client_update: crate::client_update::ClientUpdate::new(),
             acp_proxy,
+            cli_bridge,
             avatar: crate::avatar::load(&profile.address, &profile.username),
             avatar_texture: None,
             fingerprint: profile.fingerprint.clone(),
@@ -1588,6 +1592,10 @@ pub struct App {
     pub peers: crate::peers::Hub,
     /// ACP 代理服务：全局设置，退出登录或服务器断开后照常运行
     acp_proxy: crate::acp_proxy::Shared,
+    /// 命令行工具的授权服务：全局运行，与是否登录无关
+    cli_bridge: Option<crate::cli_bridge::Bridge>,
+    /// 等待用户批准的命令行授权请求
+    pub cli_pending: Vec<ui::cli_auth::Pending>,
     /// 登录完成前就到达的事件
     early: Vec<Event>,
     /// 窗口当前处于登录（固定大小）还是主界面（可缩放）模式
@@ -1617,6 +1625,25 @@ impl App {
             runtime.handle().clone(),
         )));
         let cloud = crate::cloud::Hub::new(handle, ctx.clone());
+        let cli_bridge = {
+            let repaint = ctx.clone();
+            let started = profiles::config_dir().and_then(|dir| {
+                crate::cli_bridge::Bridge::start(
+                    runtime.handle(),
+                    &dir,
+                    crate::agents::load(),
+                    move || repaint.request_repaint(),
+                )
+                .map_err(Into::into)
+            });
+            match started {
+                Ok(b) => Some(b),
+                Err(e) => {
+                    eprintln!("cli bridge: {e:#}");
+                    None
+                }
+            }
+        };
         let mut app = App {
             runtime,
             ctx,
@@ -1640,6 +1667,8 @@ impl App {
             session: None,
             peers: crate::peers::Hub::new(runtime_handle, ctx_for_peers),
             acp_proxy,
+            cli_bridge,
+            cli_pending: Vec::new(),
             early: Vec::new(),
             window_login: None,
             login_height: ui::login::HEIGHT,
@@ -1945,6 +1974,7 @@ impl App {
             &profile,
             self.profiles.clone(),
             self.acp_proxy.clone(),
+            self.cli_bridge.as_ref().map(|b| b.handle.clone()),
         );
         session
             .assistant
@@ -2040,9 +2070,53 @@ impl App {
         }
     }
 
+    /// 命令行授权服务的请求：弹出批准窗口，或从密码库取服务器登录信息
+    fn poll_cli_bridge(&mut self) {
+        use crate::cli_bridge::{Credentials, UiEvent};
+        let Some(bridge) = &self.cli_bridge else {
+            return;
+        };
+        let events: Vec<UiEvent> = bridge.events.try_iter().collect();
+        for event in events {
+            match event {
+                UiEvent::Register(registration) => {
+                    self.cli_pending.push(ui::cli_auth::Pending::new(
+                        registration,
+                        self.profiles.len(),
+                    ));
+                    // 请求来自终端：把 V8 窗口带到前面
+                    self.ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                }
+                UiEvent::Credentials { key, reply } => {
+                    let found = self
+                        .profiles
+                        .iter()
+                        .find(|p| crate::topology::key(p) == key);
+                    let result = match found {
+                        None => Err("this server was removed from V8".to_string()),
+                        Some(p) => match self.vault.get(&p.address, &p.username) {
+                            Some(password) => Ok(Credentials {
+                                address: p.address.clone(),
+                                username: p.username.clone(),
+                                fingerprint: p.fingerprint.clone(),
+                                password,
+                            }),
+                            None => Err("V8's password vault is locked or has no saved password for this server: unlock the vault in V8 and tick \"remember password\" for it, then retry".to_string()),
+                        },
+                    };
+                    let _ = reply.send(result);
+                }
+            }
+        }
+        // 命令行一端已放弃的请求不再显示
+        self.cli_pending
+            .retain(|p| !p.registration.reply.is_closed());
+    }
+
     fn poll(&mut self) {
         self.poll_cloud();
         self.poll_peers();
+        self.poll_cli_bridge();
         while let Ok(message) = self.rx.try_recv() {
             match message {
                 Message::Probed { address, result } => {
@@ -2100,6 +2174,7 @@ impl eframe::App for App {
             ui::login::show(self, ui);
             ui::login::vault_gate(self, ui.ctx());
         }
+        ui::cli_auth::show(self, ui.ctx());
         crate::ime::sync(ui.ctx());
     }
 }

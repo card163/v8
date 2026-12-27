@@ -119,6 +119,64 @@ scripts/release.sh client 0.3.0
 - 客户端原生支持 WebSocket 的，直接填 `ws://IP:端口/?token=令牌` 即可。
 - 自己实现的 ACP 客户端想让代理里的 agent 操作自己的服务器：在 `initialize` 的 `clientCapabilities._meta` 里加 `"v8.tools": true`，代理会在它那一侧提供 `exec`、`read_file`、`write_file` 三个 MCP 工具（同时关掉 agent 在代理电脑上的本地工具），每次调用以 `_v8/tool` 请求（参数 `name`、`args`，返回 `{"text": …}`）发回客户端执行。没有这个声明时，代理只做纯转发。
 
+### 命令行客户端 `v8ctl`
+
+不依赖图形界面的客户端（`crates/cli`），与桌面客户端走同一套协议，同样固定证书指纹。适合脚本、CI，以及 V9CODE 这类需要操作服务器的项目。
+
+```bash
+cargo build --release -p v8ctl        # 产物 target/release/v8ctl
+```
+
+#### 授权模式（推荐，适合 V9CODE 这类程序）
+
+不需要知道服务器密码：先向本机运行的 V8 桌面客户端**注册**，在 V8 里**批准**后，命令行就能直接管理你选定的服务器，并调用 V8 里配置的 AI 助手。
+
+```bash
+v8ctl register --name V9CODE      # 命令行显示验证码；V8 弹出授权窗口，核对验证码后勾选服务器并允许
+v8ctl servers                     # 查看被授权的服务器
+v8ctl -s web1 exec -- df -h       # 只有一台被授权的服务器时可省略 -s
+v8ctl ask --yes "检查 web1 的磁盘占用，列出最大的 5 个目录"
+v8ctl logout                      # 撤销授权
+```
+
+- **批准窗口**：选择可管理的服务器，另可勾选“允许使用 AI 助手”“只读（不允许修改服务器）”。授权可随时在 V8 的 设置 → 命令行授权 中撤销，撤销后已建立的连接立即失效。
+- **密码不出 V8**：服务器的密码和证书指纹始终留在 V8 的密码库里，命令行只拿到一个可撤销的令牌（保存在 `v8ctl` 配置目录的 `grant.json`，权限 0600；V8 只保存令牌的哈希）。也可以用环境变量 `V8_TOKEN` 提供令牌。经 V8 连接服务器时需要 V8 正在运行，且密码库已解锁、该服务器勾选过“记住密码”。
+- **连接复用**：V8 替命令行保持到服务器的长连接，所以授权模式下的命令不需要再起 daemon，也不需要密码。
+- **AI 助手**：`v8ctl ask` 把问题交给 V8 里配置的 agent（`--agent 名称` 选择）。agent 在 V8 所在的电脑上运行，它的 exec / read_file / write_file / list_servers 工具会回到命令行，经授权在被授权的服务器上执行，受只读和服务器范围限制；agent 的权限请求默认在终端询问，`--yes` 自动批准，`--verbose` 显示思考和工具调用，`--json` 输出事件流。当前不支持 `update_topology`。
+- **审计**：授权下的修改类操作记录在 V8 配置目录的 `cli-audit.log`（授权名称、服务器、请求类型，不含内容）；服务器端的审计日志里这些操作显示为 V8 里保存的那个登录账号。授权不允许修改服务器账号的密码。
+- 安全边界：授权服务只监听本机回环地址，拒绝带 `Origin` 的（浏览器页面发起的）连接；同时只处理一个等待批准的注册请求，120 秒内未批准即作废。登录账号等同服务器 root，**只读**授权可降低风险。
+
+#### 直连模式
+
+首次使用先核对并保存指纹（密码不会保存）：
+
+```bash
+v8ctl profile add prod --addr 203.0.113.7 --user admin     # 显示指纹，与 sudo opsd fingerprint 核对
+v8ctl profile add prod --addr 203.0.113.7 --user admin --trust
+```
+
+之后：
+
+```bash
+export V8_PASSWORD=...                 # 或 --password-file FILE；终端中会提示输入
+v8ctl info
+v8ctl exec -- systemctl status nginx   # 以 root 执行，退出码与远端一致
+v8ctl ls /www/wwwroot
+v8ctl upload ./dist.tar.gz /tmp/dist.tar.gz
+v8ctl docker ps
+v8ctl job run <任务ID>
+v8ctl --json call '"SystemInfo"'       # 直接发送协议请求，覆盖尚未封装的功能
+```
+
+- 连接信息优先级：命令行参数 → 环境变量（`V8_ADDR`、`V8_USER`、`V8_FINGERPRINT`、`V8_PROFILE`）→ 配置文件（`profiles.json`，可用 `V8_CONFIG` 指定位置）。
+- `--json` 输出完整 JSON，便于程序解析。退出码：0 成功，1 本地或连接错误，3 服务端拒绝请求；`exec` 返回远端命令的退出码（超时为 124）。
+- 作为 Rust 库使用：`v8ctl::connect(addr, user, password, fingerprint)` 得到 `Session`，`session.call(Request)` 发送请求。
+- **经代理连接**：支持 HTTP（CONNECT）和 SOCKS5。`--proxy http://[用户:密码@]主机:端口`（或 `socks5://…`，也可用环境变量 `V8_PROXY`）；用户名密码中的特殊字符用 `%XX` 编码；`--no-proxy` 强制直连。`profile add --use-proxy URL` 可把代理（不含凭据）存进配置。目标是本机地址时始终直连。代理只转发加密字节，TLS 仍在本机与服务器之间协商并校验指纹，代理看不到账号密码。库里用 `v8ctl::connect_with(…, Some(&Proxy::parse(url)?))`。
+- **常驻连接（daemon，macOS / Linux）**：`v8ctl daemon start` 在后台保持一条到服务器的长连接，之后的 `v8ctl` 命令通过本机 Unix socket 自动复用，省去 TCP + TLS 握手和登录，也不再需要密码。密码只在启动时经管道传给 daemon、保存在其内存中；socket 位于仅当前用户可进入的目录（权限 0600）。`daemon status` / `daemon stop` 查看与停止；没有本机连接且空闲超过 `--idle` 秒（默认 900）会自动退出；`--no-daemon` 跳过复用。同一服务器、同一账号共用一个 daemon，断线后下一次请求自动重连。
+- **exec 流式输出**：`v8ctl exec` 边执行边输出，Ctrl-C 一次请求服务端终止命令，两次直接退出；`--json` 时每段输出一行 JSON（`data`、`next`、`done`、`exit_code`、`timed_out`、`killed`），便于程序逐行解析。需要升级服务端（登录时声明 `exec-stream`），旧版服务端自动退回到结束时一次性输出。命令在服务端后台运行，不依赖连接：连接中断后凭 `next` 偏移量继续读取，服务端只保留最近 4 MB 输出，上限 600 秒、同时 16 个。
+- **作为库复用连接**：`v8ctl::Client::connect(ConnectOptions{…})` 得到可 `clone` 的并发句柄，多个任务同时发请求，自动心跳，断线后下次调用自动重连（已发出而中断的请求返回错误，不会自动重发）。`ExecStream::start(&mut client, 命令, cwd, 超时)` 后循环 `next(&mut client)` 取增量输出，`kill` 终止。`Session` 仍是简单的顺序连接。
+- 注意：登录账号等同服务器 root，请使用环境变量或密码文件传递密码，不要写进命令行。
+
 ### 与宝塔面板共存
 
 服务器上装了宝塔时，opsd 会自动识别（存在 `/www/server/panel`）并适配它的目录结构，无需额外配置：
@@ -319,9 +377,11 @@ password=你的密码
 ## 开发
 
 ```
-crates/proto    通信协议（消息定义与帧编解码）
+crates/proto    通信协议（消息定义与帧编解码，含命令行授权协议）
 crates/server   服务端 opsd
-crates/client   桌面客户端
+crates/client   桌面客户端（含命令行授权服务）
+crates/cli      命令行客户端 v8ctl（同时是供其他程序嵌入的 Rust 库）
+crates/acp-proxy  独立的 ACP 代理（不在根 workspace 内）
 packaging/      安装脚本
 scripts/        构建与联调脚本
 ```

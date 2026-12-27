@@ -2,6 +2,7 @@ pub mod agent;
 pub mod certs;
 pub mod cron;
 pub mod docker;
+pub mod exec_stream;
 pub mod files;
 pub mod jobs;
 pub mod mysql;
@@ -173,6 +174,11 @@ pub fn summary(req: &Request) -> String {
             let command: String = command.chars().take(500).collect();
             format!("exec {command:?} cwd={cwd:?}")
         }
+        ExecStart { command, cwd, .. } => {
+            let command: String = command.chars().take(500).collect();
+            format!("exec-stream {command:?} cwd={cwd:?}")
+        }
+        ExecKill { id } => format!("exec-stream kill {id}"),
         ExecReadFile { path } => format!("exec read {path:?}"),
         ExecWriteFile { path, content } => format!("exec write {path:?} bytes={}", content.len()),
         SoftwareTaskCancel { id } => format!("software cancel task={id}"),
@@ -413,6 +419,19 @@ pub async fn dispatch(ctx: &Context, req: Request) -> Result<Response> {
         } => agent::run(&command, cwd.as_deref(), timeout_secs)
             .await
             .map(Response::Exec),
+        ExecStart {
+            command,
+            cwd,
+            timeout_secs,
+        } => exec_stream::start(&command, cwd.as_deref(), timeout_secs).map(Response::Ok),
+        ExecPoll {
+            id,
+            offset,
+            wait_ms,
+        } => exec_stream::poll(&id, offset, wait_ms)
+            .await
+            .map(Response::ExecChunk),
+        ExecKill { id } => exec_stream::kill(&id).map(Response::Ok),
         ExecReadFile { path } => agent::read(&path).map(Response::Text),
         ExecWriteFile { path, content } => agent::write(&path, &content).map(Response::Ok),
         SoftwareList => software::list(ctx.software()?)
