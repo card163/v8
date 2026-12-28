@@ -3,12 +3,15 @@
 #
 #   scripts/release.sh server 0.2.1     升级 crates/server 的版本，打标签 server-v0.2.1
 #   scripts/release.sh client 0.3.0     升级 crates/client 的版本，打标签 client-v0.3.0
+#   scripts/release.sh cli 0.1.0        命令行客户端 v8ctl，打标签 cli-v0.1.0
+#                                       （版本号与当前相同且标签不存在时，只打标签发布，不改版本）
 #
 # 选项：--no-push  只在本地提交并打标签，不推送
 #
 # 推送标签后 GitHub Actions 只构建并发布对应组件：
 #   server-v*  → opsd 安装包（x86_64 / aarch64）
 #   client-v*  → macOS .dmg 与 Windows .exe
+#   cli-v*     → v8ctl（Linux / macOS / Windows）
 # 客户端里“服务端升级”只看 server-v* 的发布，“客户端更新”只看 client-v* 的发布，
 # 所以只改客户端时，已部署的服务端不会被提示升级。
 set -eu
@@ -17,7 +20,7 @@ ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
 
 usage() {
-    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 2
 }
 
@@ -30,6 +33,7 @@ PUSH=1
 case "$KIND" in
     server) PKG=opsd; CRATE=crates/server ;;
     client) PKG=ops-client; CRATE=crates/client ;;
+    cli) PKG=v8ctl; CRATE=crates/cli ;;
     *) usage ;;
 esac
 TAG="$KIND-v$VERSION"
@@ -44,11 +48,14 @@ esac
 git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && { echo "标签 $TAG 已存在" >&2; exit 1; }
 
 OLD=$(sed -n 's/^version = "\(.*\)"/\1/p' "$CRATE/Cargo.toml" | head -1)
-[ "$OLD" != "$VERSION" ] || { echo "$KIND 的版本已经是 $VERSION" >&2; exit 1; }
-
-echo "==> $KIND $OLD → $VERSION"
-sed -i.bak "s/^version = \"$OLD\"/version = \"$VERSION\"/" "$CRATE/Cargo.toml"
-rm -f "$CRATE/Cargo.toml.bak"
+if [ "$OLD" = "$VERSION" ]; then
+    # 首次发布：版本号已是目标值，只需要打标签（上面已确认标签不存在）
+    echo "==> $KIND $VERSION（版本号不变，只打标签）"
+else
+    echo "==> $KIND $OLD → $VERSION"
+    sed -i.bak "s/^version = \"$OLD\"/version = \"$VERSION\"/" "$CRATE/Cargo.toml"
+    rm -f "$CRATE/Cargo.toml.bak"
+fi
 # README 里的安装示例跟随服务端版本
 if [ "$KIND" = server ]; then
     sed -i.bak "s/opsd-$OLD-linux/opsd-$VERSION-linux/g" README.md
@@ -64,7 +71,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 
 git add -A Cargo.lock "$CRATE/Cargo.toml" README.md
-git commit -q -m "$KIND 版本号 $VERSION"
+git diff --cached --quiet || git commit -q -m "$KIND 版本号 $VERSION"
 git tag "$TAG"
 echo "==> 已提交并打标签 $TAG"
 

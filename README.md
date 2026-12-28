@@ -67,13 +67,13 @@ Windows（在安装了 Rust 与 MSVC 构建工具的机器上）：
 cargo build --release -p ops-client
 ```
 
-`.github/workflows/build.yml` 可在 GitHub Actions 上自动构建所有平台。生成的客户端未做代码签名。
+`.github/workflows/build.yml` 可在 GitHub Actions 上自动构建所有平台（含命令行客户端 `v8ctl`）。生成的客户端未做代码签名。
 
 首次连接分两步：填写地址后“获取指纹”，与服务器上 `sudo opsd fingerprint` 的输出核对并信任；再输入账号密码登录。客户端只保存地址、用户名、指纹、外观设置和历史通知，不保存密码。
 
 ### 发布
 
-服务端与客户端各有独立的版本号（`crates/server/Cargo.toml`、`crates/client/Cargo.toml`），分别发布，互不影响：
+服务端、客户端与命令行客户端各有独立的版本号（`crates/server/Cargo.toml`、`crates/client/Cargo.toml`、`crates/cli/Cargo.toml`），分别发布，互不影响：
 
 ```bash
 scripts/release.sh server 0.2.1
@@ -83,7 +83,11 @@ scripts/release.sh server 0.2.1
 scripts/release.sh client 0.3.0
 ```
 
-脚本会修改版本号、运行检查、提交并打 `server-vX.Y.Z` / `client-vX.Y.Z` 标签后推送，GitHub Actions 只构建并发布对应的组件。客户端里点击“服务端版本”只看 `server-v*` 的发布，点击“客户端版本”只看 `client-v*` 的发布，所以只更新客户端时，已部署的服务端不会被提示升级。
+```bash
+scripts/release.sh cli 0.1.0
+```
+
+脚本会修改版本号、运行检查、提交并打 `server-vX.Y.Z` / `client-vX.Y.Z` / `cli-vX.Y.Z` 标签后推送，GitHub Actions 只构建并发布对应的组件。客户端里点击“服务端版本”只看 `server-v*` 的发布，点击“客户端版本”只看 `client-v*` 的发布，所以只更新客户端时，已部署的服务端不会被提示升级。
 
 ### AI 助手（ACP）
 
@@ -123,9 +127,13 @@ scripts/release.sh client 0.3.0
 
 不依赖图形界面的客户端（`crates/cli`），与桌面客户端走同一套协议，同样固定证书指纹。适合脚本、CI，以及 V9CODE 这类需要操作服务器的项目。
 
+可从 GitHub Releases 下载预编译版本（标签 `cli-vX.Y.Z`，含 Linux x86_64 / aarch64 静态链接、macOS arm64 / x86_64、Windows x86_64，附 `.sha256`），解压后把 `v8ctl` 放进 `PATH` 即可；也可以自己编译：
+
 ```bash
 cargo build --release -p v8ctl        # 产物 target/release/v8ctl
 ```
+
+Windows 版暂不支持 `daemon` 子命令，其余功能（含授权模式）相同。
 
 #### 授权模式（推荐，适合 V9CODE 这类程序）
 
