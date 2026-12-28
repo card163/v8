@@ -272,7 +272,7 @@ mod tests {
 
     #[tokio::test]
     async fn splits_only_on_char_boundaries() {
-        let id = start("printf '\\xe4\\xbd'; sleep 1; printf '\\xa0x'", None, 10).unwrap();
+        let id = start("printf '\\344\\275'; sleep 1; printf '\\240x'", None, 10).unwrap();
         let (out, _) = collect(&id).await;
         assert_eq!(out, "你x");
     }
