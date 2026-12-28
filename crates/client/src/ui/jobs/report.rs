@@ -31,7 +31,7 @@ fn axis_max(value: u64) -> u64 {
 /// 成功率（百分数），没有成功或失败记录时为 `None`
 fn success_rate(success: u64, failed: u64) -> Option<f64> {
     let total = success + failed;
-    (total > 0).then(|| success as f64 * 100.0 / total as f64)
+    (total > 0).then_some(success as f64 * 100.0 / total as f64)
 }
 
 fn stat(ui: &mut Ui, title: &str, value: String) {
