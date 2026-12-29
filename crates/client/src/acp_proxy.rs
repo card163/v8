@@ -667,9 +667,27 @@ pub(crate) async fn serve(
 
     let (mut sink, mut incoming) = socket.split();
     let writer = tokio::spawn(async move {
-        while let Some(text) = client_rx.recv().await {
-            if sink.send(Message::text(text)).await.is_err() {
-                break;
+        // 每 30 秒一个 Ping：连接上始终有数据，不被中间的反代/NAT 当成空闲而断开，
+        // 桥接端的 90 秒空闲检测也不会把安静的会话误判为断线
+        let mut ping = tokio::time::interval_at(
+            tokio::time::Instant::now() + std::time::Duration::from_secs(30),
+            std::time::Duration::from_secs(30),
+        );
+        loop {
+            tokio::select! {
+                text = client_rx.recv() => match text {
+                    Some(text) => {
+                        if sink.send(Message::text(text)).await.is_err() {
+                            break;
+                        }
+                    }
+                    None => break,
+                },
+                _ = ping.tick() => {
+                    if sink.send(Message::Ping(Default::default())).await.is_err() {
+                        break;
+                    }
+                }
             }
         }
         let _ = sink.close().await;

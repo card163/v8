@@ -129,6 +129,8 @@ fn host_port(url: &str) -> Result<String, String> {
 const RECONNECT_BASE: Duration = Duration::from_secs(1);
 const RECONNECT_MAX_DELAY: Duration = Duration::from_secs(30);
 const RECONNECT_MAX_ATTEMPTS: u32 = 10;
+/// 首次连接遇到可重试错误时的尝试次数（含第一次）
+const INITIAL_CONNECT_ATTEMPTS: u32 = 4;
 /// 代理每 30 秒发一次 Ping；超过这个时间什么都没收到，视为连接已死（半开连接）
 const IDLE_TIMEOUT: Duration = Duration::from_secs(90);
 /// 重连后重放握手的等待时间
@@ -406,10 +408,26 @@ where
         }
     });
 
-    // 首次连接失败直接报错（地址、令牌有误应当立刻告诉用户）
-    let mut socket = connect(&target, &request).await.map_err(|e| match e {
-        ConnectError::Fatal(m) | ConnectError::Retry(m) => m,
-    })?;
+    // 首次连接：地址、令牌有误（Fatal）立刻报错；网络抖动（连接被重置等）短暂重试几次
+    let mut socket = {
+        let mut attempt = 0;
+        loop {
+            match connect(&target, &request).await {
+                Ok(s) => break s,
+                Err(ConnectError::Fatal(m)) => return Err(m),
+                Err(ConnectError::Retry(m)) => {
+                    attempt += 1;
+                    if attempt >= INITIAL_CONNECT_ATTEMPTS {
+                        return Err(m);
+                    }
+                    eprintln!(
+                        "connect failed ({m}); retrying ({attempt}/{INITIAL_CONNECT_ATTEMPTS})…"
+                    );
+                    tokio::time::sleep(backoff(attempt)).await;
+                }
+            }
+        }
+    };
     let mut tracker = Tracker::default();
     loop {
         match pump(socket, &mut lines, &mut tracker, &mut output).await {
